@@ -90,6 +90,45 @@ export default function App() {
         state.toggleTheme();
         return;
       }
+      if (
+        mod &&
+        (e.key === "=" || e.key === "+" || e.code === "Equal" || e.code === "NumpadAdd")
+      ) {
+        e.preventDefault();
+        if (document.activeElement?.closest("[data-canvas-host]")) {
+          window.dispatchEvent(
+            new CustomEvent("notetaker:canvas-zoom", { detail: { action: "in" } }),
+          );
+        } else {
+          state.setEditorFontSize(state.editorFontSize + 1);
+        }
+        return;
+      }
+      if (
+        mod &&
+        (e.key === "-" || e.key === "_" || e.code === "Minus" || e.code === "NumpadSubtract")
+      ) {
+        e.preventDefault();
+        if (document.activeElement?.closest("[data-canvas-host]")) {
+          window.dispatchEvent(
+            new CustomEvent("notetaker:canvas-zoom", { detail: { action: "out" } }),
+          );
+        } else {
+          state.setEditorFontSize(state.editorFontSize - 1);
+        }
+        return;
+      }
+      if (mod && (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0")) {
+        e.preventDefault();
+        if (document.activeElement?.closest("[data-canvas-host]")) {
+          window.dispatchEvent(
+            new CustomEvent("notetaker:canvas-zoom", { detail: { action: "reset" } }),
+          );
+        } else {
+          state.setEditorFontSize(15);
+        }
+        return;
+      }
       if (e.ctrlKey && key === "tab") {
         e.preventDefault();
         const { tabs, activePath: active } = state;

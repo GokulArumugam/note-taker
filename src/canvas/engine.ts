@@ -46,7 +46,7 @@ export interface TextEditRequest {
 }
 
 export interface EngineCallbacks {
-  onChange: (doc: DrawingDoc) => void;
+  onChange: (path: string, doc: DrawingDoc) => void;
   onSelection: (
     count: number,
     canResize: boolean,
@@ -140,6 +140,7 @@ export class CanvasEngine {
   elements: DrawElement[] = [];
   camera: Camera = { x: 40, y: 40, zoom: 1 };
   selection = new Set<string>();
+  private docPath: string | null = null;
 
   private width = 1;
   private height = 1;
@@ -276,9 +277,13 @@ export class CanvasEngine {
     this.updateCursor();
   }
 
-  setDoc(doc: DrawingDoc | null) {
+  setDoc(path: string | null, doc: DrawingDoc | null) {
+    window.clearTimeout(this.persistTimer);
+    this.persistTimer = undefined;
     this.finishTextEdit();
-    this.elements = (doc?.elements ?? []).map((el) => normalizeBounds({ ...el }));
+    this.docPath = path;
+    const cloned = doc?.elements ? structuredClone(doc.elements) : [];
+    this.elements = cloned.map((el) => normalizeBounds(el));
     if (doc?.camera) this.camera = { ...doc.camera };
     else this.camera = { x: 48, y: 48, zoom: 1 };
     this.selection.clear();
@@ -299,7 +304,7 @@ export class CanvasEngine {
   getDoc(): DrawingDoc {
     return {
       version: 1,
-      elements: this.elements,
+      elements: structuredClone(this.elements),
       camera: { ...this.camera },
     };
   }
@@ -617,7 +622,7 @@ export class CanvasEngine {
   }
 
   private drawSelection(pal: (typeof PALETTE)[Theme]) {
-    if (!this.selection.size) return;
+    if (this.editingId || !this.selection.size) return;
     const b = this.selectionBounds();
     if (!b) return;
     const cam = this.camera;
@@ -1198,17 +1203,17 @@ export class CanvasEngine {
   /* ------------------------------ text editing ------------------------------ */
 
   createTextAt(x: number, y: number) {
-    const fontSize = 22;
+    const fontSize = 20;
     const el: DrawElement = {
       id: uid(),
       type: "text",
       x,
       y,
-      w: 280,
-      h: fontSize * 1.4 * 2,
+      w: 200,
+      h: fontSize * 1.4,
       text: "",
       fontSize,
-      style: { ...this.style, fill: "none" },
+      style: { ...this.style, stroke: this.style.stroke || "ink", fill: "none", opacity: 1 },
       seed: Math.floor(Math.random() * 1000),
       version: 1,
     };
@@ -1225,14 +1230,14 @@ export class CanvasEngine {
     this.editingNew = isNew;
     const cam = this.camera;
     const s = worldToScreen(cam, el.x, el.y);
-    const fontSize = (el.fontSize ?? 22) * cam.zoom;
+    const fontSize = (el.fontSize ?? 20) * cam.zoom;
     this.cb.onTextEdit({
       id,
       left: s.x,
       top: s.y,
       width: Math.max(120, el.w * cam.zoom),
-      height: Math.max(fontSize * 2.8, el.h * cam.zoom),
-      fontSize: Math.max(9, fontSize),
+      height: Math.max(fontSize * 1.4, el.h * cam.zoom),
+      fontSize: Math.max(11, fontSize),
       color: color(el.style.stroke, this.theme),
       text: el.text ?? "",
       isNew,
@@ -1391,17 +1396,19 @@ export class CanvasEngine {
 
   private schedulePersist(delay = 400) {
     this.touched = true;
+    const path = this.docPath;
+    if (!path) return;
     window.clearTimeout(this.persistTimer);
     this.persistTimer = window.setTimeout(() => {
-      this.cb.onChange(this.getDoc());
+      if (this.docPath === path) this.cb.onChange(path, this.getDoc());
     }, delay);
   }
 
-  /** Commit element edits synchronously so a quit can never lose the last stroke. */
+  /** Commit element edits synchronously so a quit or note switch can never lose the last stroke. */
   private persistNow() {
     this.touched = true;
     window.clearTimeout(this.persistTimer);
-    this.cb.onChange(this.getDoc());
+    if (this.docPath) this.cb.onChange(this.docPath, this.getDoc());
   }
 
   private updateCursor() {
@@ -1495,7 +1502,11 @@ export class CanvasEngine {
 
   flushPersist() {
     window.clearTimeout(this.persistTimer);
-    if (this.touched) this.cb.onChange(this.getDoc());
+    this.persistTimer = undefined;
+    if (this.touched && this.docPath) {
+      this.cb.onChange(this.docPath, this.getDoc());
+      this.touched = false;
+    }
   }
 
   deleteSelection() {
@@ -1599,9 +1610,22 @@ export class CanvasEngine {
   }
 
   setZoom(zoom: number) {
-    this.camera.zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    const next = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    const sx = this.width / 2;
+    const sy = this.height / 2;
+    const wx = (sx - this.camera.x) / this.camera.zoom;
+    const wy = (sy - this.camera.y) / this.camera.zoom;
+    this.zoomTarget = null;
+    this.camera.zoom = next;
+    this.camera.x = sx - wx * next;
+    this.camera.y = sy - wy * next;
     this.cb.onZoom(this.camera.zoom);
+    this.schedulePersist(800);
     this.invalidate();
+  }
+
+  zoomBy(factor: number) {
+    this.setZoom(this.camera.zoom * factor);
   }
 
   async exportPng(): Promise<Uint8Array | null> {

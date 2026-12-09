@@ -500,10 +500,9 @@ textarea {
   height: var(--tab-h);
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 10px 0 6px;
   background: var(--bg);
   -webkit-app-region: drag;
   position: relative;
@@ -516,15 +515,20 @@ textarea {
   padding-left: 80px;
 }
 
+.tabbar-sidebar-btn {
+  margin-bottom: 5px;
+}
+
 .tabbar-tabs {
   display: flex;
-  align-items: center;
-  gap: 3px;
+  align-items: flex-end;
+  gap: 2px;
   overflow-x: auto;
   overflow-y: hidden;
   flex: 1;
   min-width: 0;
   height: 100%;
+  padding: 0 10px;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
 }
@@ -532,34 +536,60 @@ textarea {
   display: none;
 }
 
+/* Herdr / browser-style curved folder tabs */
 .tab {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 29px;
-  padding: 0 8px 0 11px;
-  border-radius: 7px;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 13px;
+  border-radius: 10px 10px 0 0;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 450;
-  max-width: 200px;
-  min-width: 78px;
+  max-width: 224px;
+  min-width: 96px;
   position: relative;
   flex: 0 0 auto;
-  border: 1px solid transparent;
-  transition: background 120ms var(--ease), color 120ms, border-color 120ms;
+  border: 0;
+  background: transparent;
+  transition: background 120ms var(--ease), color 120ms;
   -webkit-app-region: no-drag;
 }
 .tab:hover {
   color: var(--text-soft);
-  background: var(--hover);
+  background: color-mix(in srgb, var(--editor-bg) 42%, transparent);
 }
 .tab.active {
   color: var(--text);
-  font-weight: 500;
+  font-weight: 550;
   background: var(--editor-bg);
-  border-color: var(--border);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  z-index: 2;
+}
+/* Concave curved bottom shoulders seamlessly joining the workspace below */
+.tab.active::before,
+.tab.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+.tab.active::before {
+  left: -10px;
+  background: radial-gradient(circle at 0 0, transparent 10px, var(--editor-bg) 10.4px);
+}
+.tab.active::after {
+  right: -10px;
+  background: radial-gradient(circle at 10px 0, transparent 10px, var(--editor-bg) 10.4px);
+}
+.tab-icon {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+.tab.active .tab-icon {
+  color: var(--text);
 }
 .tab-title {
   overflow: hidden;
@@ -576,9 +606,9 @@ textarea {
   flex: 0 0 auto;
 }
 .tab .tab-close {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -608,9 +638,11 @@ textarea {
 }
 
 .tab-new {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  margin-left: 6px;
+  margin-bottom: 4px;
+  border-radius: 7px;
   flex: 0 0 auto;
   color: var(--text-faint);
   display: inline-flex;
@@ -630,6 +662,7 @@ textarea {
   gap: 2px;
   padding-left: 6px;
   margin-left: auto;
+  margin-bottom: 5px;
   -webkit-app-region: no-drag;
   flex: 0 0 auto;
 }
@@ -880,9 +913,9 @@ textarea {
 }
 
 .tiptap-wrap {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 26px 48px 160px;
+  max-width: 100%;
+  margin: 0;
+  padding: 26px 40px 160px;
   min-height: 100%;
   font-size: var(--note-size, 15px);
   font-family: var(--font-sans);
@@ -1072,9 +1105,19 @@ textarea {
   color: var(--text);
 }
 
-.code-body {
+.code-pre {
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  background: transparent;
+}
+
+.code-body,
+.tiptap-surface pre code.code-body {
   display: block;
   padding: 13px 15px 15px;
+  background: transparent;
+  border-radius: 0;
   font-family: var(--font-mono);
   font-size: calc(var(--note-size, 15px) - 2px);
   line-height: 1.65;
@@ -1083,6 +1126,116 @@ textarea {
   outline: none;
   min-height: 2.2em;
   color: var(--text);
+}
+
+/* VS Code Dark+ syntax highlighting */
+[data-theme="dark"] .hljs-comment,
+[data-theme="dark"] .hljs-quote { color: #6a9955; font-style: italic; }
+[data-theme="dark"] .hljs-keyword,
+[data-theme="dark"] .hljs-selector-tag,
+[data-theme="dark"] .hljs-subst { color: #c586c0; }
+[data-theme="dark"] .hljs-built_in,
+[data-theme="dark"] .hljs-type,
+[data-theme="dark"] .hljs-class .hljs-title,
+[data-theme="dark"] .hljs-title.class_ { color: #4ec9b0; }
+[data-theme="dark"] .hljs-title,
+[data-theme="dark"] .hljs-title.function_,
+[data-theme="dark"] .hljs-section { color: #dcdcaa; }
+[data-theme="dark"] .hljs-string,
+[data-theme="dark"] .hljs-doctag,
+[data-theme="dark"] .hljs-regexp { color: #ce9178; }
+[data-theme="dark"] .hljs-number,
+[data-theme="dark"] .hljs-literal,
+[data-theme="dark"] .hljs-symbol { color: #b5cea8; }
+[data-theme="dark"] .hljs-attr,
+[data-theme="dark"] .hljs-attribute,
+[data-theme="dark"] .hljs-variable,
+[data-theme="dark"] .hljs-params,
+[data-theme="dark"] .hljs-property { color: #9cdcfe; }
+[data-theme="dark"] .hljs-meta,
+[data-theme="dark"] .hljs-tag,
+[data-theme="dark"] .hljs-name { color: #569cd6; }
+[data-theme="dark"] .hljs-addition { color: #4cc38a; }
+[data-theme="dark"] .hljs-deletion { color: #f06a7a; }
+
+/* VS Code Light+ syntax highlighting */
+[data-theme="light"] .hljs-comment,
+[data-theme="light"] .hljs-quote { color: #008000; font-style: italic; }
+[data-theme="light"] .hljs-keyword,
+[data-theme="light"] .hljs-selector-tag,
+[data-theme="light"] .hljs-subst { color: #af00db; }
+[data-theme="light"] .hljs-built_in,
+[data-theme="light"] .hljs-type,
+[data-theme="light"] .hljs-class .hljs-title,
+[data-theme="light"] .hljs-title.class_ { color: #267f99; }
+[data-theme="light"] .hljs-title,
+[data-theme="light"] .hljs-title.function_,
+[data-theme="light"] .hljs-section { color: #795e26; }
+[data-theme="light"] .hljs-string,
+[data-theme="light"] .hljs-doctag,
+[data-theme="light"] .hljs-regexp { color: #a31515; }
+[data-theme="light"] .hljs-number,
+[data-theme="light"] .hljs-literal,
+[data-theme="light"] .hljs-symbol { color: #098658; }
+[data-theme="light"] .hljs-attr,
+[data-theme="light"] .hljs-attribute,
+[data-theme="light"] .hljs-variable,
+[data-theme="light"] .hljs-params,
+[data-theme="light"] .hljs-property { color: #001080; }
+[data-theme="light"] .hljs-meta,
+[data-theme="light"] .hljs-tag,
+[data-theme="light"] .hljs-name { color: #0000ff; }
+[data-theme="light"] .hljs-addition { color: #15803d; }
+[data-theme="light"] .hljs-deletion { color: #dc2626; }
+
+/* Free full-bleed resizable pasted images (no fixed margins) */
+.note-image-node {
+  margin: 12px 0;
+  display: block;
+  width: 100%;
+}
+.note-image-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 8px;
+  line-height: 0;
+  transition: box-shadow 120ms;
+}
+.note-image-node.selected .note-image-frame {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.note-image-frame img {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.note-image-placeholder {
+  padding: 20px 24px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.note-image-resize {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1.5px solid var(--accent);
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.note-image-frame:hover .note-image-resize,
+.note-image-node.selected .note-image-resize {
+  opacity: 1;
 }
 
 .link-popover {
@@ -1355,24 +1508,14 @@ textarea {
   z-index: 8;
 }
 
+/* Clean Excalidraw-style borderless canvas text entry */
 .text-editor-shell {
   position: absolute;
   z-index: 30;
-  border: 1.5px dashed var(--accent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--canvas-bg) 94%, transparent);
-  padding: 2px 6px 3px;
-  min-height: 2.8em;
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.text-editor-shell::after {
-  content: "";
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 1.4em;
-  border-top: 1px dashed var(--border-strong);
-  pointer-events: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
 }
 .text-editor {
   display: block;
@@ -1384,7 +1527,7 @@ textarea {
   overflow: hidden;
   padding: 0;
   margin: 0;
-  color: var(--text);
+  color: inherit;
   caret-color: var(--accent);
   font-family: var(--font-mono);
   font-weight: 500;

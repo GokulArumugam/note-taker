@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   Columns2,
   ExternalLink,
-  FilePlus2,
+  FileText,
   Maximize2,
   PanelLeftOpen,
+  Plus,
   Search,
   Trash2,
   X,
@@ -47,7 +48,7 @@ export function TabBar() {
     <div className="tabbar" data-tauri-drag-region>
       {!sidebarOpen && (
         <button
-          className="icon-btn"
+          className="icon-btn tabbar-sidebar-btn"
           title="Show sidebar  ⌘1"
           onClick={toggleSidebar}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
@@ -76,6 +77,7 @@ export function TabBar() {
               aria-selected={active}
               title={tab.path}
             >
+              <FileText size={13} strokeWidth={1.8} className="tab-icon" />
               {renaming === tab.path ? (
                 <TabRename
                   initial={titleOf(tab.path)}
@@ -96,7 +98,7 @@ export function TabBar() {
                 }}
                 title="Close tab  ⌘W"
               >
-                <X size={11} />
+                <X size={12} />
               </button>
             </div>
           );
@@ -106,7 +108,7 @@ export function TabBar() {
           title="New note  ⌘N"
           onClick={() => void createNote()}
         >
-          <FilePlus2 size={13.5} />
+          <Plus size={15} strokeWidth={1.8} />
         </button>
       </div>
 

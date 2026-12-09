@@ -1,5 +1,30 @@
 # Changelog
 
+## v2.1.0 — 9 Dec 2026
+
+Polish pass addressing workflow, visual craft, and media ergonomics.
+
+- **Excalidraw-style canvas text entry:** Removed the dashed box and horizontal
+  divider line when typing text on the board; pressing `Esc` commits typed text
+  instead of discarding it.
+- **Keyboard zoom (`⌘+`, `⌘-`, `⌘0`):** Context-aware zoom shortcuts now zoom
+  the diagram canvas when focused, or scale note text size when writing.
+- **VS Code syntax-highlighted code blocks:** Powered by `lowlight` with
+  calibrated VS Code Dark+ and Light+ token palettes across SQL, Python, Rust,
+  TypeScript, Go, Bash, JSON, YAML, and more.
+- **Herdr-style connected curved tabs:** Active tabs rise seamlessly from the
+  workspace surface with rounded top corners and concave bottom shoulders.
+- **Strict per-note drawing isolation:** `CanvasEngine` now binds `docPath`
+  internally, deep-clones snapshots, clears pending timers on note switches, and
+  flushes the previous note before switching.
+- **Free image paste & drop:** Paste screenshots (`⌘V`), drag-drop images, or
+  insert via toolbar with zero fixed narrow margins and a drag-to-resize handle.
+  Images are deduplicated and stored locally in `.notetaker/assets/`.
+- **Unified macOS app icon:** Replaced the legacy icon with a native macOS
+  squircle matching the in-app Note Taker monogram.
+
+---
+
 ## v2.0.0 — 9 Dec 2026
 
 Complete architectural cleanup, Antigravity-inspired visual overhaul, and

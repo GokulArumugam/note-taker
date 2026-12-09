@@ -254,7 +254,7 @@ test.describe("Note Taker", () => {
     expect(created.curve[0]).not.toBe(created.points[0][0]);
   });
 
-  test("adds text using the two-line dashed editor", async ({ page }) => {
+  test("adds text with Excalidraw-style borderless editor", async ({ page }) => {
     await page.evaluate(() => {
       void (window as any).__cairn.getState().openNote("Data Platform Sketch.md");
     });
@@ -264,9 +264,12 @@ test.describe("Note Taker", () => {
     await page.mouse.click(box.x + 120, box.y + 640);
     const editor = page.locator(".text-editor");
     await expect(editor).toBeVisible();
-    expect(await editor.getAttribute("placeholder")).toBe("Type something");
+    const borderWidth = await page
+      .locator(".text-editor-shell")
+      .evaluate((el) => getComputedStyle(el).borderTopWidth);
+    expect(borderWidth).toBe("0px");
     await editor.fill("Hello");
-    await editor.press("Meta+Enter");
+    await editor.press("Escape");
     await expect(editor).toHaveCount(0);
     const texts = await page.evaluate(() =>
       (window as any).__canvasEngine.elements
@@ -400,5 +403,121 @@ test.describe("Note Taker", () => {
 
     await page.locator(".plan-actions .btn").click();
     await expect(page.locator(".plan-badge")).toContainText("Free");
+  });
+
+  test("cmd+ / cmd- / cmd+0 zoom editor and canvas cleanly", async ({ page }) => {
+    // Editor text zoom
+    await page.locator(".tiptap-surface").click();
+    const initialSize = (await state(page)).editorFontSize;
+    await page.keyboard.press("Meta+Equal");
+    expect((await state(page)).editorFontSize).toBe(initialSize + 1);
+    await page.keyboard.press("Meta+Minus");
+    expect((await state(page)).editorFontSize).toBe(initialSize);
+    await page.keyboard.press("Meta+Equal");
+    await page.keyboard.press("Meta+Equal");
+    await page.keyboard.press("Meta+Digit0");
+    expect((await state(page)).editorFontSize).toBe(15);
+
+    // Canvas zoom when canvas is focused
+    const pane = page.locator(".canvas-pane");
+    await pane.click({ position: { x: 80, y: 80 } });
+    const beforeZoom = await page.evaluate(() => (window as any).__canvasEngine.camera.zoom);
+    await page.keyboard.press("Meta+Equal");
+    const zoomedIn = await page.evaluate(() => (window as any).__canvasEngine.camera.zoom);
+    expect(zoomedIn).toBeGreaterThan(beforeZoom);
+    await page.keyboard.press("Meta+Minus");
+    const zoomedOut = await page.evaluate(() => (window as any).__canvasEngine.camera.zoom);
+    expect(zoomedOut).toBeLessThan(zoomedIn);
+    await page.keyboard.press("Meta+Digit0");
+    const resetZoom = await page.evaluate(() => (window as any).__canvasEngine.camera.zoom);
+    expect(resetZoom).toBeCloseTo(1, 2);
+  });
+
+  test("code blocks render VS Code syntax highlighting tokens", async ({ page }) => {
+    await page.evaluate(() => {
+      void (window as any).__cairn.getState().openNote("Data/Airflow DAG.md");
+    });
+    await page.waitForTimeout(400);
+    const kw = page.locator(".code-block-node .hljs-keyword").first();
+    const str = page.locator(".code-block-node .hljs-string").first();
+    await expect(kw).toBeVisible();
+    await expect(str).toBeVisible();
+    const [kwColor, strColor] = await Promise.all([
+      kw.evaluate((el) => getComputedStyle(el).color),
+      str.evaluate((el) => getComputedStyle(el).color),
+    ]);
+    expect(kwColor).not.toBe(strColor);
+  });
+
+  test("isolates drawings strictly per note when switching tabs", async ({ page }) => {
+    // Draw a rectangle on Welcome note
+    await page.locator('button[title^="Rectangle"]').click();
+    const box = (await page.locator(".canvas-pane").boundingBox())!;
+    await page.mouse.move(box.x + 100, box.y + 180);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 260, { steps: 5 });
+    await page.mouse.up();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__canvasEngine.elements.length))
+      .toBe(1);
+
+    // Switch to another note — its canvas must start completely empty
+    await page.evaluate(() => {
+      void (window as any).__cairn.getState().openNote("Learning/How I Learn.md");
+    });
+    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => (window as any).__canvasEngine.elements.length)).toBe(0);
+
+    // Draw an ellipse on the second note
+    await page.locator('button[title^="Ellipse"]').click();
+    await page.mouse.move(box.x + 120, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 300, { steps: 5 });
+    await page.mouse.up();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__canvasEngine.elements[0]?.type))
+      .toBe("ellipse");
+
+    // Switch back to Welcome — must contain ONLY its original rectangle
+    await page.locator(".tab", { hasText: "Welcome to Note Taker" }).click();
+    await page.waitForTimeout(300);
+    const welcomeEls = await page.evaluate(() => (window as any).__canvasEngine.elements);
+    expect(welcomeEls.length).toBe(1);
+    expect(welcomeEls[0].type).toBe("rect");
+
+    // Switch back to How I Learn — must contain ONLY its ellipse
+    await page.locator(".tab", { hasText: "How I Learn" }).click();
+    await page.waitForTimeout(300);
+    const learnEls = await page.evaluate(() => (window as any).__canvasEngine.elements);
+    expect(learnEls.length).toBe(1);
+    expect(learnEls[0].type).toBe("ellipse");
+  });
+
+  test("pastes images freely into notes and persists asset path", async ({ page }) => {
+    await newNote(page, "Image Paste Test");
+    await page.locator(".tiptap-surface").click();
+    await page.evaluate(() => {
+      const b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], "shot.png", { type: "image/png" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const ev = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      document.querySelector(".tiptap-surface")!.dispatchEvent(ev);
+    });
+    const img = page.locator(".note-image-node img");
+    await expect(img).toBeVisible({ timeout: 5000 });
+    expect(await img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    await expect
+      .poll(async () => (await state(page)).phases["Image Paste Test.md"], { timeout: 5000 })
+      .toBe("saved");
+    const md = await page.evaluate(() => {
+      const s = (window as any).__cairn.getState();
+      return s.tabs.find((t: any) => t.path === s.activePath).content;
+    });
+    expect(md).toContain(".notetaker/assets/");
   });
 });

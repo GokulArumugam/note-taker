@@ -107,6 +107,20 @@ export const api = {
     return invoke<void>("save_drawing", { vault, notePath, json: JSON.stringify(doc) });
   },
 
+  async saveImage(vault: string, bytes: Uint8Array, ext: string): Promise<string> {
+    if (!hasTauri) return mock.saveImage(bytes, ext);
+    return invoke<string>("save_image", {
+      vault,
+      bytes: Array.from(bytes),
+      ext,
+    });
+  },
+
+  async readImage(vault: string, path: string): Promise<string> {
+    if (!hasTauri) return mock.readImage(path);
+    return invoke<string>("read_image", { vault, path });
+  },
+
   async savePng(suggestedName: string, bytes: Uint8Array): Promise<string | null> {
     if (!hasTauri) return mock.savePng(suggestedName, bytes);
     return invoke<string | null>("save_png", {
@@ -451,6 +465,7 @@ const LS_FILES = "cairn.mock.files.v1";
 const LS_DRAW = "cairn.mock.drawings.v1";
 const LS_CFG = "cairn.mock.config.v1";
 const LS_DIRS = "cairn.mock.dirs.v1";
+const LS_IMGS = "cairn.mock.images.v1";
 
 function readLS<T>(key: string, fallback: T): T {
   try {
@@ -639,14 +654,24 @@ const mock = {
     const isFile = !path.endsWith("/.keep") && path.includes(".") && path.endsWith(".md");
     const parent = path.split("/").slice(0, -1).join("/");
     const newPath = join(parent, isFile ? ensureMd(newName) : newName);
+    const drawings = mockDrawings();
     if (isFile) {
       files[newPath] = files[path];
       delete files[path];
+      if (drawings[path]) {
+        drawings[newPath] = drawings[path];
+        delete drawings[path];
+      }
     } else {
       for (const k of Object.keys(files)) {
         if (k.startsWith(`${path}/`)) {
-          files[`${newPath}/${k.slice(path.length + 1)}`] = files[k];
+          const nextK = `${newPath}/${k.slice(path.length + 1)}`;
+          files[nextK] = files[k];
           delete files[k];
+          if (drawings[k]) {
+            drawings[nextK] = drawings[k];
+            delete drawings[k];
+          }
         }
       }
       setMockFolders(
@@ -656,18 +681,25 @@ const mock = {
       );
     }
     writeLS(LS_FILES, files);
+    writeLS(LS_DRAW, drawings);
     return newPath;
   },
   async deleteEntry(path: string): Promise<void> {
     const files = mockFiles();
+    const drawings = mockDrawings();
     if (path in files) delete files[path];
+    if (path in drawings) delete drawings[path];
     for (const k of Object.keys(files)) {
-      if (k.startsWith(`${path}/`)) delete files[k];
+      if (k.startsWith(`${path}/`)) {
+        delete files[k];
+        delete drawings[k];
+      }
     }
     setMockFolders(
       mockFolders().filter((d) => d !== path && !d.startsWith(`${path}/`)),
     );
     writeLS(LS_FILES, files);
+    writeLS(LS_DRAW, drawings);
   },
   async search(query: string): Promise<SearchHit[]> {
     const q = query.toLowerCase().trim();
@@ -712,6 +744,30 @@ const mock = {
     const d = mockDrawings();
     d[notePath] = doc;
     writeLS(LS_DRAW, d);
+  },
+  async saveImage(bytes: Uint8Array, ext: string): Promise<string> {
+    const cleanExt = ext.replace(/^\./, "").toLowerCase() || "png";
+    const mime =
+      cleanExt === "jpg" || cleanExt === "jpeg"
+        ? "image/jpeg"
+        : cleanExt === "webp"
+          ? "image/webp"
+          : cleanExt === "gif"
+            ? "image/gif"
+            : "image/png";
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    const dataUrl = `data:${mime};base64,${btoa(binary)}`;
+    const rel = `.notetaker/assets/img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.${cleanExt}`;
+    const imgs = readLS<Record<string, string>>(LS_IMGS, {});
+    imgs[rel] = dataUrl;
+    writeLS(LS_IMGS, imgs);
+    return rel;
+  },
+  async readImage(path: string): Promise<string> {
+    const imgs = readLS<Record<string, string>>(LS_IMGS, {});
+    if (imgs[path]) return imgs[path];
+    throw new Error(`Image not found: ${path}`);
   },
   async savePng(name: string, bytes: Uint8Array): Promise<string | null> {
     const blob = new Blob([bytes as unknown as BlobPart], { type: "image/png" });

@@ -76,6 +76,8 @@ pub fn run() {
             commands::load_drawing,
             commands::save_drawing,
             commands::vault_stats,
+            commands::save_image,
+            commands::read_image,
             commands::save_png,
             commands::reveal_entry,
             commands::open_external,
@@ -101,7 +103,8 @@ mod tests {
     use super::search::{search_at, stats_at, VaultIndex};
     use super::vault::{
         build_tree, create_folder_at, create_note_at, delete_entry_at, migrate_storage,
-        read_note_at, rename_entry_at, safe_join, seed_vault, write_note_at,
+        read_image_data_url, read_note_at, rename_entry_at, safe_join, save_image_at, seed_vault,
+        write_note_at,
     };
     use serde_json::{json, Value};
     use std::fs;
@@ -305,6 +308,19 @@ mod tests {
 
         assert!(validate_license_key("NT-PRO-FAKE-00000000").is_err());
         assert_eq!(evaluate(Some("NT-PRO-FAKE-00000000")).tier, PlanTier::Free);
+    }
+
+    #[test]
+    fn image_asset_roundtrip_and_dedup() {
+        let (_d, root) = root();
+        let bytes = b"\x89PNG\r\n\x1a\nhello-image";
+        let p1 = save_image_at(&root, bytes, "png").unwrap();
+        let p2 = save_image_at(&root, bytes, "png").unwrap();
+        assert_eq!(p1, p2);
+        assert!(p1.starts_with(".notetaker/assets/"));
+        let data_url = read_image_data_url(&root, &p1).unwrap();
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        assert!(read_image_data_url(&root, "../escape.png").is_err());
     }
 
     #[test]

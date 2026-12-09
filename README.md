@@ -8,7 +8,7 @@ a 60 fps diagram board with a 127-icon architecture asset library.
 
 ### Download for macOS (Apple Silicon)
 
-[![Download Note Taker v2.0.0](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.0.0.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
+[![Download Note Taker v2.1.0](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.1.0.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
 
 > Direct link: [NoteTaker-macOS-arm64.dmg](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg) · [All Releases & SHA-256 Checksums](https://github.com/GokulArumugam/note-taker/releases)
 

@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::drawing::{move_drawing, remove_drawing, save_drawing_at};
 use crate::error::AppResult;
+use sha2::{Digest, Sha256};
 
 pub const MAX_NOTE_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Serialize)]
@@ -423,6 +425,94 @@ pub fn delete_entry_at(root: &Path, rel: &str) -> AppResult<()> {
         remove_drawing(root, &note);
     }
     Ok(())
+}
+
+/* ------------------------------------------------------------------ */
+/*  Image assets                                                       */
+/* ------------------------------------------------------------------ */
+
+fn sanitize_image_ext(ext: &str) -> &'static str {
+    match ext.trim().trim_start_matches('.').to_lowercase().as_str() {
+        "jpg" | "jpeg" => "jpg",
+        "webp" => "webp",
+        "gif" => "gif",
+        "svg" => "svg",
+        _ => "png",
+    }
+}
+
+fn mime_for_ext(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_lowercase())
+        .as_deref()
+    {
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("svg") => "image/svg+xml",
+        _ => "image/png",
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+pub fn save_image_at(root: &Path, bytes: &[u8], ext: &str) -> AppResult<String> {
+    if bytes.is_empty() {
+        return Err("Image is empty".into());
+    }
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err("Image is too large (max 16 MB)".into());
+    }
+    let clean_ext = sanitize_image_ext(ext);
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let hash = hex::encode(hasher.finalize());
+    let rel = format!(".notetaker/assets/{}.{clean_ext}", &hash[..16]);
+    let target = safe_join(root, &rel)?;
+    assert_inside(root, &target)?;
+    if !target.exists() {
+        atomic_write(&target, bytes)?;
+    }
+    Ok(rel)
+}
+
+pub fn read_image_data_url(root: &Path, rel: &str) -> AppResult<String> {
+    let target = safe_join(root, rel)?;
+    assert_inside(root, &target)?;
+    let meta = fs::metadata(&target).map_err(|_| "Image not found".to_string())?;
+    if !meta.is_file() {
+        return Err("Image path is not a file".into());
+    }
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err("Image is too large".into());
+    }
+    let bytes = fs::read(&target).map_err(|e| e.to_string())?;
+    let mime = mime_for_ext(&target);
+    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
 }
 
 /* ------------------------------------------------------------------ */

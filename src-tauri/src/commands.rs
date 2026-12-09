@@ -9,8 +9,9 @@ use crate::entitlements::{self, EntitlementStatus};
 use crate::error::AppResult;
 use crate::search::{SearchHit, VaultIndex, VaultStats};
 use crate::vault::{
-    build_tree, create_folder_at, create_note_at, delete_entry_at, read_note_at, rename_entry_at,
-    safe_join, seed_vault, vault_root, write_note_at, TreeNode,
+    build_tree, create_folder_at, create_note_at, delete_entry_at, read_image_data_url,
+    read_note_at, rename_entry_at, safe_join, save_image_at, seed_vault, vault_root,
+    write_note_at, TreeNode,
 };
 
 pub struct AppState {
@@ -210,6 +211,18 @@ pub async fn vault_stats(
 ) -> AppResult<VaultStats> {
     let root = vault_root(&vault)?;
     state.index.stats(&root)
+}
+
+#[tauri::command]
+pub async fn save_image(vault: String, bytes: Vec<u8>, ext: String) -> AppResult<String> {
+    let root = vault_root(&vault)?;
+    save_image_at(&root, &bytes, &ext)
+}
+
+#[tauri::command]
+pub async fn read_image(vault: String, path: String) -> AppResult<String> {
+    let root = vault_root(&vault)?;
+    read_image_data_url(&root, &path)
 }
 
 #[tauri::command]

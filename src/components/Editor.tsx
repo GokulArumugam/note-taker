@@ -9,9 +9,11 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import CodeBlock from "@tiptap/extension-code-block";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
+import { common, createLowlight } from "lowlight";
 import {
   Bold,
   Check,
@@ -21,6 +23,7 @@ import {
   ExternalLink,
   Heading1,
   Heading2,
+  ImagePlus,
   Italic,
   Link2,
   List,
@@ -37,6 +40,8 @@ import { registerEditorSerializer, useNoteStore } from "../lib/store";
 import { titleOf } from "../lib/format";
 import { api } from "../lib/api";
 import { ContextMenu } from "./ContextMenu";
+
+const lowlight = createLowlight(common);
 
 const LANGUAGES = [
   "plaintext",
@@ -95,14 +100,129 @@ function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
           <span>{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <NodeViewContent className="code-body" />
+      <pre className="code-pre">
+        <NodeViewContent className={`code-body hljs language-${language}`} />
+      </pre>
     </NodeViewWrapper>
   );
 }
 
-const CodeBlockWithView = CodeBlock.extend({
+const CodeBlockWithView = CodeBlockLowlight.extend({
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
+  },
+});
+
+const imageUrlCache = new Map<string, string>();
+
+function NoteImageView({ node, selected, updateAttributes }: NodeViewProps) {
+  const rawSrc = (node.attrs.src as string) || "";
+  const alt = (node.attrs.alt as string) || "image";
+  const customWidth = node.attrs.width as number | null | undefined;
+  const vault = useNoteStore((s) => s.vault);
+  const [resolved, setResolved] = useState<string>(() => {
+    if (!rawSrc) return "";
+    if (/^(data:|https?:|blob:)/i.test(rawSrc)) return rawSrc;
+    return imageUrlCache.get(`${vault ?? ""}::${rawSrc}`) ?? "";
+  });
+  const [resizingWidth, setResizingWidth] = useState<number | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!rawSrc) {
+      setResolved("");
+      return;
+    }
+    if (/^(data:|https?:|blob:)/i.test(rawSrc)) {
+      setResolved(rawSrc);
+      return;
+    }
+    const cacheKey = `${vault ?? ""}::${rawSrc}`;
+    const cached = imageUrlCache.get(cacheKey);
+    if (cached) {
+      setResolved(cached);
+      return;
+    }
+    if (!vault) return;
+    let cancelled = false;
+    void api
+      .readImage(vault, rawSrc)
+      .then((dataUrl) => {
+        imageUrlCache.set(cacheKey, dataUrl);
+        if (!cancelled) setResolved(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setResolved("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawSrc, vault]);
+
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startWidth = imgRef.current?.getBoundingClientRect().width ?? 480;
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.max(80, Math.round(startWidth + (ev.clientX - startX)));
+      setResizingWidth(next);
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const next = Math.max(80, Math.round(startWidth + (ev.clientX - startX)));
+      setResizingWidth(null);
+      updateAttributes({ width: next });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const displayWidth = resizingWidth ?? customWidth;
+
+  return (
+    <NodeViewWrapper
+      className={`note-image-node${selected ? " selected" : ""}`}
+      contentEditable={false}
+    >
+      <div
+        className="note-image-frame"
+        style={displayWidth ? { width: `${displayWidth}px`, maxWidth: "100%" } : undefined}
+      >
+        {resolved ? (
+          <img ref={imgRef} src={resolved} alt={alt} draggable={false} />
+        ) : (
+          <div className="note-image-placeholder">Loading image…</div>
+        )}
+        <button
+          type="button"
+          className="note-image-resize"
+          onPointerDown={startResize}
+          title="Drag to resize"
+          aria-label="Resize image"
+        />
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+const NoteImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const w = el.getAttribute("width");
+          return w ? parseInt(w, 10) || null : null;
+        },
+        renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(NoteImageView);
   },
 });
 
@@ -126,6 +246,17 @@ function getMarkdownFrom(ed: NonNullable<ReturnType<typeof useEditor>>): string 
   ).markdown.getMarkdown();
 }
 
+function extFromMime(mime: string, name?: string): string {
+  if (name && /\.(png|jpe?g|webp|gif|svg)$/i.test(name)) {
+    return name.split(".").pop()!.toLowerCase();
+  }
+  if (mime.includes("jpeg") || mime.includes("jpg")) return "jpg";
+  if (mime.includes("webp")) return "webp";
+  if (mime.includes("gif")) return "gif";
+  if (mime.includes("svg")) return "svg";
+  return "png";
+}
+
 export function Editor() {
   const activePath = useNoteStore((s) => s.activePath);
   const phase = useNoteStore((s) => (s.activePath ? s.phases[s.activePath] : undefined));
@@ -143,6 +274,7 @@ export function Editor() {
   const pathRef = useRef<string | null>(null);
   const suppressRef = useRef(false);
   const syncTimerRef = useRef<number | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -154,6 +286,27 @@ export function Editor() {
   );
 
   const initial = useNoteStore.getState().tabs.find((t) => t.path === activePath);
+
+  const insertImageFile = async (
+    ed: NonNullable<ReturnType<typeof useEditor>>,
+    file: File | Blob,
+    name?: string,
+  ) => {
+    const vault = useNoteStore.getState().vault;
+    if (!vault) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const ext = extFromMime(file.type || "image/png", name);
+      const relPath = await api.saveImage(vault, bytes, ext);
+      ed.chain()
+        .focus()
+        .setImage({ src: relPath, alt: name?.replace(/\.[^.]+$/, "") || "image" })
+        .run();
+    } catch (err) {
+      useNoteStore.getState().pushToast(`Could not paste image: ${String(err)}`, "warn");
+    }
+  };
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -173,9 +326,14 @@ export function Editor() {
         placeholder: "Start writing…",
       }),
       CodeBlockWithView.configure({
+        lowlight,
         defaultLanguage: "plaintext",
         enableTabIndentation: true,
         tabSize: 2,
+      }),
+      NoteImage.configure({
+        allowBase64: true,
+        inline: false,
       }),
       Markdown.configure({
         html: false,
@@ -194,12 +352,39 @@ export function Editor() {
         autocorrect: "off",
         autocapitalize: "off",
       },
+      handlePaste: (_view, event) => {
+        const items = event.clipboardData?.items;
+        if (!items || !editor) return false;
+        const images: File[] = [];
+        for (const item of Array.from(items)) {
+          if (item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) images.push(file);
+          }
+        }
+        if (!images.length) return false;
+        event.preventDefault();
+        for (const file of images) {
+          void insertImageFile(editor, file, file.name);
+        }
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const files = event.dataTransfer?.files;
+        if (!files?.length || !editor) return false;
+        const images = Array.from(files).filter((f) => f.type.startsWith("image/"));
+        if (!images.length) return false;
+        event.preventDefault();
+        for (const file of images) {
+          void insertImageFile(editor, file, file.name);
+        }
+        return true;
+      },
     },
     onUpdate: ({ editor: ed }) => {
       if (suppressRef.current) return;
       const path = pathRef.current;
       if (!path) return;
-      // O(1) dirty mark on keystroke — zero Markdown serialization in the keystroke hot path
       useNoteStore.getState().markDirty(path);
       window.clearTimeout(syncTimerRef.current);
       syncTimerRef.current = window.setTimeout(() => {
@@ -208,7 +393,7 @@ export function Editor() {
           const md = getMarkdownFrom(ed);
           useNoteStore.getState().updateContent(path, md);
         } catch {
-          /* ignore serialization error while editing */
+          /* ignore serialization hiccup while editing */
         }
       }, 160);
     },
@@ -383,6 +568,22 @@ export function Editor() {
 
   return (
     <div className="editor-pane">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const files = e.target.files;
+          if (files?.length && editor) {
+            for (const file of Array.from(files)) {
+              void insertImageFile(editor, file, file.name);
+            }
+          }
+          e.target.value = "";
+        }}
+      />
+
       <div className="format-bar">
         <button
           className={`fmt-btn${tstate?.h1 ? " active" : ""}`}
@@ -435,6 +636,13 @@ export function Editor() {
           onClick={openLink}
         >
           <Link2 size={14} strokeWidth={2} />
+        </button>
+        <button
+          className="fmt-btn"
+          title="Insert image (or paste ⌘V)"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <ImagePlus size={14} strokeWidth={2} />
         </button>
         <button
           className={`fmt-btn wide${tstate?.code ? " active" : ""}`}

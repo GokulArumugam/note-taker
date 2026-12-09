@@ -105,10 +105,11 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
       style: styleRef.current,
       tool: toolRef.current,
       callbacks: {
-        onChange: (doc) => {
-          setElementCount(doc.elements.length);
-          const path = boundPathRef.current;
-          if (path) useNoteStore.getState().setDrawing(path, doc);
+        onChange: (path, doc) => {
+          if (path === boundPathRef.current) {
+            setElementCount(doc.elements.length);
+          }
+          useNoteStore.getState().setDrawing(path, doc);
         },
         onSelection: (count, _canResize, selectedStyle, selectedType) => {
           setSelCount(count);
@@ -138,9 +139,18 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
     const path = useNoteStore.getState().activePath;
     boundPathRef.current = path;
     const tab = useNoteStore.getState().tabs.find((t) => t.path === path);
-    engine.setDoc(tab?.drawing ?? null);
+    engine.setDoc(path, tab?.drawing ?? null);
     setElementCount(tab?.drawing?.elements.length ?? 0);
+    const onCanvasZoom = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ action: "in" | "out" | "reset" }>).detail;
+      if (!detail) return;
+      if (detail.action === "in") engine.zoomBy(1.2);
+      else if (detail.action === "out") engine.zoomBy(1 / 1.2);
+      else engine.setZoom(1);
+    };
+    window.addEventListener("notetaker:canvas-zoom", onCanvasZoom);
     return () => {
+      window.removeEventListener("notetaker:canvas-zoom", onCanvasZoom);
       if (textEditRef.current) {
         engine.commitText(textEditRef.current.id, textValueRef.current);
       }
@@ -154,16 +164,20 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (boundPathRef.current === activePath) return;
+    const prevPath = boundPathRef.current;
+    if (prevPath === activePath) return;
     if (textEditRef.current) {
       engine.commitText(textEditRef.current.id, textValueRef.current);
       textEditRef.current = null;
       setTextEdit(null);
     }
-    if (activePath !== null) engine.flushPersist();
+    if (prevPath !== null) {
+      engine.flushPersist();
+      void useNoteStore.getState().saveTab(prevPath);
+    }
     boundPathRef.current = activePath;
     const tab = useNoteStore.getState().tabs.find((t) => t.path === activePath);
-    engine.setDoc(tab?.drawing ?? null);
+    engine.setDoc(activePath, tab?.drawing ?? null);
     setElementCount(tab?.drawing?.elements.length ?? 0);
   }, [activePath]);
 
@@ -535,7 +549,7 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
           style={{
             left: textEdit.left,
             top: textEdit.top,
-            width: Math.max(textEdit.width, 150),
+            width: Math.max(textEdit.width, 140),
             fontSize: textEdit.fontSize,
             color: textEdit.color,
           }}
@@ -547,7 +561,7 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
             spellCheck={false}
             placeholder="Type something"
             style={{
-              minHeight: textEdit.fontSize * 1.4 * 2,
+              minHeight: textEdit.fontSize * 1.4,
               lineHeight: 1.4,
             }}
             onChange={(e) => {
@@ -555,17 +569,18 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
               textValueRef.current = e.target.value;
               const el = e.target;
               el.style.height = "auto";
-              el.style.height = `${Math.max(el.scrollHeight, textEdit.fontSize * 1.4 * 2)}px`;
-              const width = Math.max(textEdit.width, 150, Math.min(620, el.scrollWidth + 8));
+              el.style.height = `${Math.max(el.scrollHeight, textEdit.fontSize * 1.4)}px`;
+              const width = Math.max(textEdit.width, 140, Math.min(620, el.scrollWidth + 12));
               el.style.width = `${width}px`;
-              if (textShellRef.current) textShellRef.current.style.width = `${width + 10}px`;
+              if (textShellRef.current) textShellRef.current.style.width = `${width + 4}px`;
             }}
             onBlur={() => commitText(false)}
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === "Escape") {
                 e.preventDefault();
-                commitText(true);
+                // Excalidraw behavior: Escape commits typed text, or discards if empty
+                commitText(!textValueRef.current.trim());
               } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 commitText(false);
