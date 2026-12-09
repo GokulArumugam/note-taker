@@ -1,37 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Columns2,
+  ExternalLink,
   FilePlus2,
   Maximize2,
   PanelLeftOpen,
   Search,
   Trash2,
-  ExternalLink,
   X,
   XCircle,
 } from "lucide-react";
-import { useCairn } from "../lib/store";
+import { useNoteStore } from "../lib/store";
 import { titleOf } from "../lib/format";
 import { ContextMenu, type MenuAction } from "./ContextMenu";
 import { api } from "../lib/api";
 
 export function TabBar() {
-  const tabs = useCairn((s) => s.tabs);
-  const activePath = useCairn((s) => s.activePath);
-  const sidebarOpen = useCairn((s) => s.sidebarOpen);
-  const canvasOpen = useCairn((s) => s.canvasOpen);
-  const focusMode = useCairn((s) => s.focusMode);
-  const activate = useCairn((s) => s.activate);
-  const closeTab = useCairn((s) => s.closeTab);
-  const closeOthers = useCairn((s) => s.closeOthers);
-  const createNote = useCairn((s) => s.createNote);
-  const toggleSidebar = useCairn((s) => s.toggleSidebar);
-  const toggleCanvas = useCairn((s) => s.toggleCanvas);
-  const toggleFocus = useCairn((s) => s.toggleFocus);
-  const setPalette = useCairn((s) => s.setPalette);
-  const requestDelete = useCairn((s) => s.requestDelete);
-  const renameEntry = useCairn((s) => s.renameEntry);
+  const tabs = useNoteStore((s) => s.tabs);
+  const activePath = useNoteStore((s) => s.activePath);
+  const sidebarOpen = useNoteStore((s) => s.sidebarOpen);
+  const canvasOpen = useNoteStore((s) => s.canvasOpen);
+  const focusMode = useNoteStore((s) => s.focusMode);
+  const activate = useNoteStore((s) => s.activate);
+  const closeTab = useNoteStore((s) => s.closeTab);
+  const closeOthers = useNoteStore((s) => s.closeOthers);
+  const createNote = useNoteStore((s) => s.createNote);
+  const toggleSidebar = useNoteStore((s) => s.toggleSidebar);
+  const toggleCanvas = useNoteStore((s) => s.toggleCanvas);
+  const toggleFocus = useNoteStore((s) => s.toggleFocus);
+  const setPalette = useNoteStore((s) => s.setPalette);
+  const requestDelete = useNoteStore((s) => s.requestDelete);
+  const renameEntry = useNoteStore((s) => s.renameEntry);
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -53,88 +52,81 @@ export function TabBar() {
           onClick={toggleSidebar}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
-          <PanelLeftOpen size={13} />
+          <PanelLeftOpen size={14} />
         </button>
       )}
       <div className="tabbar-tabs" ref={scrollRef} data-tauri-drag-region>
-        <AnimatePresence initial={false}>
-          {tabs.map((tab) => {
-            const active = tab.path === activePath;
-            return (
-              <motion.div
-                key={tab.path}
-                layout="position"
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -3, transition: { duration: 0.1 } }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className={`tab${active ? " active" : ""}`}
-                data-tab={tab.path}
-                onClick={() => activate(tab.path)}
-                onAuxClick={(e) => {
-                  if (e.button === 1) void closeTab(tab.path);
-                }}
-                onDoubleClick={() => setRenaming(tab.path)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ x: e.clientX, y: e.clientY, path: tab.path });
-                }}
-                role="tab"
-                aria-selected={active}
-                title={tab.path}
-              >
-                {renaming === tab.path ? (
-                  <TabRename
-                    initial={titleOf(tab.path)}
-                    onDone={(value, cancelled) => {
-                      if (cancelled) setRenaming(null);
-                      else void renameEntry(tab.path, value);
-                    }}
-                  />
-                ) : (
-                  <span className="tab-title">{tab.title}</span>
-                )}
-                {tab.dirty || tab.drawingDirty ? <span className="tab-dot" /> : null}
-                <button
-                  className="tab-close"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void closeTab(tab.path);
+        {tabs.map((tab) => {
+          const active = tab.path === activePath;
+          return (
+            <div
+              key={tab.path}
+              className={`tab${active ? " active" : ""}`}
+              data-tab={tab.path}
+              onClick={() => activate(tab.path)}
+              onAuxClick={(e) => {
+                if (e.button === 1) void closeTab(tab.path);
+              }}
+              onDoubleClick={() => setRenaming(tab.path)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY, path: tab.path });
+              }}
+              role="tab"
+              aria-selected={active}
+              title={tab.path}
+            >
+              {renaming === tab.path ? (
+                <TabRename
+                  initial={titleOf(tab.path)}
+                  onDone={(value, cancelled) => {
+                    if (cancelled) setRenaming(null);
+                    else void renameEntry(tab.path, value);
                   }}
-                  title="Close tab  ⌘W"
-                >
-                  <X size={11} />
-                </button>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
+                />
+              ) : (
+                <span className="tab-title">{tab.title}</span>
+              )}
+              {tab.dirty || tab.drawingDirty ? <span className="tab-dot" /> : null}
+              <button
+                className="tab-close"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void closeTab(tab.path);
+                }}
+                title="Close tab  ⌘W"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          );
+        })}
         <button
           className="tab-new"
           title="New note  ⌘N"
           onClick={() => void createNote()}
         >
-          <FilePlus2 size={13} />
+          <FilePlus2 size={13.5} />
         </button>
       </div>
 
       <div className="tabbar-actions">
         <button className="icon-btn" title="Quick open  ⌘K" onClick={() => setPalette(true)}>
-          <Search size={13} />
+          <Search size={13.5} />
         </button>
         <button
           className={`icon-btn${canvasOpen ? " active" : ""}`}
           title="Toggle canvas  ⌘2"
           onClick={toggleCanvas}
         >
-          <Columns2 size={13} />
+          <Columns2 size={13.5} />
         </button>
         <button
           className={`icon-btn${focusMode ? " active" : ""}`}
           title="Focus mode  ⌘⇧F"
           onClick={toggleFocus}
         >
-          <Maximize2 size={12.5} />
+          <Maximize2 size={13} />
         </button>
       </div>
 
@@ -150,7 +142,7 @@ export function TabBar() {
               label: "Reveal in Finder",
               icon: ExternalLink,
               separator: true,
-              onClick: () => void api.reveal(useCairn.getState().vault ?? "", menu.path),
+              onClick: () => void api.reveal(useNoteStore.getState().vault ?? "", menu.path),
             },
             {
               label: "Move to trash",

@@ -1,7 +1,8 @@
-import type { AppConfig, DrawingDoc, SearchHit, Theme, TreeNode } from "./types";
+import type { AppConfig, DrawingDoc, EntitlementStatus, SearchHit, TreeNode } from "./types";
 
 const hasTauri =
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
+  typeof window !== "undefined" &&
+  "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
 
 export const isTauri = hasTauri;
 
@@ -11,7 +12,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 }
 
 /* ------------------------------------------------------------------ */
-/* Real backend                                                        */
+/*  Backend bridge                                                     */
 /* ------------------------------------------------------------------ */
 
 export const api = {
@@ -23,6 +24,21 @@ export const api = {
   async setConfig(patch: Partial<AppConfig>): Promise<void> {
     if (!hasTauri) return mock.setConfig(patch);
     return invoke<void>("set_config", { patch });
+  },
+
+  async getEntitlements(): Promise<EntitlementStatus> {
+    if (!hasTauri) return mock.getEntitlements();
+    return invoke<EntitlementStatus>("get_entitlements");
+  },
+
+  async activateLicense(key: string): Promise<EntitlementStatus> {
+    if (!hasTauri) return mock.activateLicense(key);
+    return invoke<EntitlementStatus>("activate_license", { key });
+  },
+
+  async deactivateLicense(): Promise<EntitlementStatus> {
+    if (!hasTauri) return mock.deactivateLicense();
+    return invoke<EntitlementStatus>("deactivate_license");
   },
 
   async pickVault(): Promise<string | null> {
@@ -119,7 +135,7 @@ export const api = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Browser mock — lets the exact UI run in Vite for screenshots/tests  */
+/*  Browser mock — lets the exact UI run in Vite for tests & previews  */
 /* ------------------------------------------------------------------ */
 
 const SEED: Record<string, string> = {
@@ -513,6 +529,42 @@ function buildTree(map: Record<string, string>, folders: string[] = []): TreeNod
   return root;
 }
 
+function mockEntitlements(key?: string | null): EntitlementStatus {
+  if (key && key.startsWith("NT-PRO-")) {
+    const tail = key.slice(-4);
+    return {
+      tier: "pro",
+      label: "Pro",
+      active: true,
+      licenseHint: `NT-PRO-••••-${tail}`,
+      features: {
+        localVault: true,
+        diagramBoard: true,
+        pngExport: true,
+        cloudSync: true,
+        versionHistory: true,
+        customIconPacks: true,
+        pdfExport: true,
+      },
+    };
+  }
+  return {
+    tier: "free",
+    label: "Free · Local",
+    active: true,
+    licenseHint: null,
+    features: {
+      localVault: true,
+      diagramBoard: true,
+      pngExport: true,
+      cloudSync: false,
+      versionHistory: false,
+      customIconPacks: false,
+      pdfExport: false,
+    },
+  };
+}
+
 const mock = {
   async getConfig(): Promise<AppConfig> {
     return readLS<AppConfig>(LS_CFG, {
@@ -520,11 +572,30 @@ const mock = {
       theme: "dark",
       recentVaults: [],
       editorFontSize: 15,
+      editorFontFamily: "sans",
+      splitRatio: 0.46,
+      licenseKey: null,
     });
   },
   async setConfig(patch: Partial<AppConfig>): Promise<void> {
     const prev = await mock.getConfig();
     writeLS(LS_CFG, { ...prev, ...patch });
+  },
+  async getEntitlements(): Promise<EntitlementStatus> {
+    const cfg = await mock.getConfig();
+    return mockEntitlements(cfg.licenseKey);
+  },
+  async activateLicense(key: string): Promise<EntitlementStatus> {
+    const clean = key.trim().toUpperCase();
+    if (!/^NT-PRO-[A-Z0-9]{4,}-[A-F0-9]{8}$/.test(clean)) {
+      throw new Error("Invalid license key format");
+    }
+    await mock.setConfig({ licenseKey: clean });
+    return mockEntitlements(clean);
+  },
+  async deactivateLicense(): Promise<EntitlementStatus> {
+    await mock.setConfig({ licenseKey: null });
+    return mockEntitlements(null);
   },
   async pickVault(): Promise<string> {
     return "~/Note Taker Notes";
@@ -579,7 +650,9 @@ const mock = {
         }
       }
       setMockFolders(
-        mockFolders().map((d) => (d === path || d.startsWith(`${path}/`) ? newPath + d.slice(path.length) : d)),
+        mockFolders().map((d) =>
+          d === path || d.startsWith(`${path}/`) ? newPath + d.slice(path.length) : d,
+        ),
       );
     }
     writeLS(LS_FILES, files);
@@ -665,29 +738,8 @@ const mock = {
 
 export const mockApi = mock;
 
-/* test helper */
 export function resetMockVault() {
   localStorage.removeItem(LS_FILES);
   localStorage.removeItem(LS_DRAW);
   localStorage.removeItem(LS_CFG);
-}
-
-export function themeColors(theme: Theme) {
-  return theme === "dark"
-    ? {
-        ink: "#e8e6e1",
-        inkSoft: "#a8aeab",
-        accent: "#7fd1b9",
-        warn: "#efb366",
-        paper: "#0d0f12",
-        grid: "rgba(255,255,255,0.14)",
-      }
-    : {
-        ink: "#24262a",
-        inkSoft: "#686c70",
-        accent: "#0f766e",
-        warn: "#a8612c",
-        paper: "#f7f5ef",
-        grid: "rgba(36,38,42,0.16)",
-      };
 }

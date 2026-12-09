@@ -1,4 +1,24 @@
 export type Theme = "dark" | "light";
+export type EditorFontFamily = "sans" | "mono";
+export type PlanTier = "free" | "pro";
+
+export interface FeatureFlags {
+  localVault: boolean;
+  diagramBoard: boolean;
+  pngExport: boolean;
+  cloudSync: boolean;
+  versionHistory: boolean;
+  customIconPacks: boolean;
+  pdfExport: boolean;
+}
+
+export interface EntitlementStatus {
+  tier: PlanTier;
+  label: string;
+  active: boolean;
+  licenseHint: string | null;
+  features: FeatureFlags;
+}
 
 export interface TreeNode {
   name: string;
@@ -35,6 +55,9 @@ export interface AppConfig {
   lastTabs?: string[];
   lastActive?: string | null;
   editorFontSize?: number;
+  editorFontFamily?: EditorFontFamily;
+  splitRatio?: number;
+  licenseKey?: string | null;
 }
 
 /* ---------- drawing document ---------- */

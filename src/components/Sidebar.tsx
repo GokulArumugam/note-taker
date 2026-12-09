@@ -7,10 +7,11 @@ import {
   Moon,
   PanelLeftClose,
   Search,
+  Settings,
   Sun,
   X,
 } from "lucide-react";
-import { useCairn } from "../lib/store";
+import { useNoteStore } from "../lib/store";
 import type { TreeNode } from "../lib/types";
 import { Logo } from "./Logo";
 import { FileTree } from "./FileTree";
@@ -27,20 +28,21 @@ function collectDirs(nodes: TreeNode[], out: string[] = []): string[] {
 }
 
 export function Sidebar() {
-  const tree = useCairn((s) => s.tree);
-  const vault = useCairn((s) => s.vault);
-  const vaultName = useCairn((s) => s.vaultName);
-  const theme = useCairn((s) => s.theme);
-  const activePath = useCairn((s) => s.activePath);
-  const renaming = useCairn((s) => s.renaming);
-  const filter = useCairn((s) => s.filter);
-  const setFilter = useCairn((s) => s.setFilter);
-  const stats = useCairn((s) => s.stats);
-  const toggleTheme = useCairn((s) => s.toggleTheme);
-  const toggleSidebar = useCairn((s) => s.toggleSidebar);
-  const changeVault = useCairn((s) => s.changeVault);
-  const createNote = useCairn((s) => s.createNote);
-  const createFolder = useCairn((s) => s.createFolder);
+  const tree = useNoteStore((s) => s.tree);
+  const vault = useNoteStore((s) => s.vault);
+  const vaultName = useNoteStore((s) => s.vaultName);
+  const theme = useNoteStore((s) => s.theme);
+  const activePath = useNoteStore((s) => s.activePath);
+  const renaming = useNoteStore((s) => s.renaming);
+  const filter = useNoteStore((s) => s.filter);
+  const setFilter = useNoteStore((s) => s.setFilter);
+  const stats = useNoteStore((s) => s.stats);
+  const toggleTheme = useNoteStore((s) => s.toggleTheme);
+  const toggleSidebar = useNoteStore((s) => s.toggleSidebar);
+  const changeVault = useNoteStore((s) => s.changeVault);
+  const createNote = useNoteStore((s) => s.createNote);
+  const createFolder = useNoteStore((s) => s.createFolder);
+  const setSettingsOpen = useNoteStore((s) => s.setSettingsOpen);
 
   const initialised = useRef<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -133,13 +135,13 @@ export function Sidebar() {
               onClick={toggleSidebar}
               style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
             >
-              <PanelLeftClose size={13} />
+              <PanelLeftClose size={14} />
             </button>
           </div>
           <button className="vault-row" onClick={() => void changeVault()} title="Switch vault">
-            <FolderSearch size={13} className="vault-icon" />
+            <FolderSearch size={13.5} className="vault-icon" />
             <span className="vault-name">{vaultName}</span>
-            <ChevronsUpDown size={12} style={{ color: "var(--text-faint)" }} />
+            <ChevronsUpDown size={12} className="vault-chevron" />
           </button>
         </div>
 
@@ -173,21 +175,21 @@ export function Sidebar() {
         </div>
 
         <div className="section-head">
-          Notes
+          <span>Notes</span>
           <div className="section-actions">
             <button
               className="icon-btn"
               title="New note  ⌘N"
               onClick={() => void createNote()}
             >
-              <FilePlus2 size={12.5} />
+              <FilePlus2 size={13} />
             </button>
             <button
               className="icon-btn"
               title="New folder  ⌘⇧N"
               onClick={() => void createFolder()}
             >
-              <FolderPlus size={12.5} />
+              <FolderPlus size={13} />
             </button>
           </div>
         </div>
@@ -208,19 +210,24 @@ export function Sidebar() {
             title={theme === "dark" ? "Switch to light  ⌘⇧L" : "Switch to dark  ⌘⇧L"}
             onClick={toggleTheme}
           >
-            {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+            {theme === "dark" ? <Sun size={13.5} /> : <Moon size={13.5} />}
           </button>
           <button
             className="icon-btn"
             title="Reveal vault in Finder"
             onClick={() => void api.reveal(vault ?? "", "")}
           >
-            <FolderSearch size={13} />
+            <FolderSearch size={13.5} />
+          </button>
+          <button
+            className="icon-btn"
+            title="Preferences  ⌘,"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={13.5} />
           </button>
           <span className="spacer" />
-          <span className="stat-hint">
-            {stats.notes} notes
-          </span>
+          <span className="stat-hint">{stats.notes} notes</span>
         </div>
       </div>
     </aside>

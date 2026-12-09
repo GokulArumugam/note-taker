@@ -1,45 +1,53 @@
 # Changelog
 
-## v1.0.0 — 9 Dec 2026
+## v2.0.0 — 9 Dec 2026
 
-First release of **Note Taker**.
+Complete architectural cleanup, Antigravity-inspired visual overhaul, and
+production release pipeline.
 
-### Notes
-- Plain-feeling rich-text editor with a visible formatting toolbar: bold,
-  italic, bullet list, numbered list, links, code blocks, undo/redo.
-- Bordered, language-labelled code blocks (Rust, Python, SQL, Scala, Java,
-  JSON, YAML, …) with language preserved in the Markdown file.
-- Note-wide text size (12–24 px) remembered across launches.
-- Markdown stays on disk but is hidden from the editing surface. Autosave with
-  atomic writes, per-tab restore, folder tree, quick open, trash.
+### Design & Contrast
+- **Antigravity-inspired design system.** Replaced harsh `#000`/`#FFF` dark mode
+  and washed-out light mode with calibrated obsidian-slate dark (`#13161D`
+  canvas, `#DFE4EE` ink) and daylight porcelain light (`#FFFFFF` canvas,
+  `#141824` ink, WCAG AA/AAA secondary contrast throughout).
+- **Proportional typography.** Crisp native sans-serif UI and note prose by
+  default, with `JetBrains Mono` reserved for code blocks, inline code, and
+  keyboard badges. Switchable between Sans and Mono in Preferences (`⌘,`).
+- **Streamlined editor chrome.** Consolidated stacked top bars into a single
+  quiet toolbar with H1/H2, bold, italic, lists, links, code blocks (now with
+  one-click **Copy**), undo/redo, live save indicator, and font size stepper.
+- **Refined diagram palette.** Calibrated dark and light canvas surfaces with
+  ink, slate, and accent stroke swatches and crisp blue selection handles.
 
-### Canvas
-- Per-note monochrome diagram board: pen, highlighter, rectangle, ellipse,
-  diamond, line, straight arrow, curved arrow with draggable bend handle, text,
-  eraser, selection, resize, duplicate, undo/redo, PNG export.
-- Two-line dashed text entry with `⌘↵` commit and `Esc` cancel.
-- 127-icon asset library for data and software architecture: Spark, Kafka,
-  Databricks, Snowflake, Airflow, Hive, Flink, NiFi, Hadoop, HBase, Cassandra,
-  ClickHouse, DuckDB, Postgres, MySQL, MongoDB, Redis, BigQuery, Superset,
-  Looker, Grafana, Prometheus, Prefect, dbt, Iceberg, Redshift, S3/AWS/Azure
-  badges, Tableau/Power BI badges, SQL Server/Oracle badges, plus services,
-  queues, caches, users, locks, APIs, containers, Kubernetes, Terraform, Git,
-  tables and diagram shapes.
+### Architecture & Performance
+- **Modular Rust core.** Split the 1,350-line `lib.rs` monolith into `vault`,
+  `drawing`, `config`, `search`, `entitlements`, `error`, and `commands`.
+- **In-memory Rust search & stats index (`VaultIndex`).** Sub-millisecond cached
+  stats (`0.002 ms` release) and **58× faster** search (`0.38 ms` over 606
+  notes), kept incrementally in sync on writes, renames, and deletes.
+- **Zero per-keystroke Markdown serialization.** O(1) dirty marking on keystrokes
+  with idle sync and flush hooks — **45% lower JS heap** (`19.6 MB` on 281k-char
+  notes) and faster large-document typing (`6.4 ms` p50 / `11.9 ms` p95).
+- **Dropped `framer-motion`.** Replaced with lightweight pure CSS transitions.
+- **Production subscription readiness.** Added offline-verifiable license key
+  entitlements (`entitlements.rs`) and a clean Preferences & Plan dialog (`⌘,`).
+  All core local-first features remain free forever.
 
-### Design
-- Strictly monochrome: black/white in dark mode, white/black in light mode.
-  JetBrains Mono throughout. No coloured syntax or accents.
-- Renamed app, bundle, menus, icon and starter vault to Note Taker.
-- Hidden storage migrated from `.cairn/` to `.notetaker/`.
+### CI & Distribution
+- Added GitHub Actions CI (`.github/workflows/ci.yml`) and tag-triggered macOS
+  DMG release workflow (`.github/workflows/release.yml`).
+- Added one-click macOS download link and SHA-256 checksums on GitHub Releases.
 
 ### Verification
-- 17 unit tests, 15 Playwright end-to-end tests, 14 Rust tests.
-- 60 fps at 1,000 canvas elements; 91.7 ms boot; typing p95 12.2 ms (14.3 ms
-  in a 281k-character note).
+- 16 Rust unit tests (+ I/O & indexed search benchmark).
+- 17 Vitest unit tests.
+- 17 Playwright E2E tests (including automated WCAG contrast assertions and
+  Preferences/Plan verification).
 
-### Known limits
-- Text size is page-wide, not per-selection.
-- No file watcher; external edits to an open note are not merged.
-- Arrows do not bind to shapes; eraser removes whole elements.
-- Assets are click-to-place (drag after placing), not drag-from-panel.
-- Build is unsigned/not notarized; see install notes.
+---
+
+## v1.0.0 — 9 Dec 2026
+
+First release of **Note Taker** with plain-feeling Tiptap editor, monochrome
+diagram board, 127-icon data-engineering asset library, and local-first atomic
+Markdown + JSON storage.

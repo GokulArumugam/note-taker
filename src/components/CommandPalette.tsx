@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   Columns2,
@@ -7,14 +6,15 @@ import {
   FileText,
   FolderOpen,
   FolderPlus,
+  FolderSearch,
   Maximize2,
   Moon,
   Search,
+  Settings,
   Sparkles,
   Sun,
-  FolderSearch,
 } from "lucide-react";
-import { useCairn, flattenNotes } from "../lib/store";
+import { useNoteStore, flattenNotes } from "../lib/store";
 import { fuzzyScore, highlightRanges } from "../lib/fuzzy";
 import { api } from "../lib/api";
 import type { SearchHit } from "../lib/types";
@@ -45,7 +45,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   ranges.forEach(([from, to], i) => {
     if (from > at) out.push(text.slice(at, from));
     out.push(
-      <span key={i} style={{ color: "var(--accent)" }}>
+      <span key={i} className="palette-match">
         {text.slice(from, to)}
       </span>,
     );
@@ -56,12 +56,12 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 export function CommandPalette() {
-  const open = useCairn((s) => s.paletteOpen);
-  const setPalette = useCairn((s) => s.setPalette);
-  const tree = useCairn((s) => s.tree);
-  const tabs = useCairn((s) => s.tabs);
-  const vault = useCairn((s) => s.vault);
-  const theme = useCairn((s) => s.theme);
+  const open = useNoteStore((s) => s.paletteOpen);
+  const setPalette = useNoteStore((s) => s.setPalette);
+  const tree = useNoteStore((s) => s.tree);
+  const tabs = useNoteStore((s) => s.tabs);
+  const vault = useNoteStore((s) => s.vault);
+  const theme = useNoteStore((s) => s.theme);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -79,7 +79,7 @@ export function CommandPalette() {
     setQuery("");
     setSelected(0);
     setHits([]);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 30);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => window.clearTimeout(t);
   }, [open]);
 
@@ -100,7 +100,7 @@ export function CommandPalette() {
         .catch(() => {
           if (!cancelled) setHits([]);
         });
-    }, 150);
+    }, 90);
     return () => {
       cancelled = true;
       window.clearTimeout(t);
@@ -123,12 +123,12 @@ export function CommandPalette() {
         push({
           key: `note:${n.path}`,
           title: n.title,
-          sub: n.dir || "vault root",
+          sub: n.dir || "Vault root",
           section: recentSet.has(n.path) ? "Recent notes" : "All notes",
           icon: FileText,
           run: () => {
             close();
-            void useCairn.getState().openNote(n.path);
+            void useNoteStore.getState().openNote(n.path);
           },
         });
       });
@@ -150,12 +150,12 @@ export function CommandPalette() {
         push({
           key: `note:${n.path}`,
           title: n.title,
-          sub: n.dir || "vault root",
+          sub: n.dir || "Vault root",
           section: "Notes",
           icon: FileText,
           run: () => {
             close();
-            void useCairn.getState().openNote(n.path);
+            void useNoteStore.getState().openNote(n.path);
           },
         });
       });
@@ -171,7 +171,7 @@ export function CommandPalette() {
             icon: Search,
             run: () => {
               close();
-              void useCairn.getState().openNote(h.path);
+              void useNoteStore.getState().openNote(h.path);
             },
           });
         });
@@ -185,7 +185,7 @@ export function CommandPalette() {
         tail: "⌘N",
         run: () => {
           close();
-          void useCairn.getState().createNote();
+          void useNoteStore.getState().createNote();
         },
       },
       {
@@ -195,7 +195,7 @@ export function CommandPalette() {
         tail: "⌘⇧N",
         run: () => {
           close();
-          void useCairn.getState().createFolder();
+          void useNoteStore.getState().createFolder();
         },
       },
       {
@@ -205,7 +205,7 @@ export function CommandPalette() {
         tail: "⌘2",
         run: () => {
           close();
-          useCairn.getState().toggleCanvas();
+          useNoteStore.getState().toggleCanvas();
         },
       },
       {
@@ -215,7 +215,7 @@ export function CommandPalette() {
         tail: "⌘⇧F",
         run: () => {
           close();
-          useCairn.getState().toggleFocus();
+          useNoteStore.getState().toggleFocus();
         },
       },
       {
@@ -225,7 +225,17 @@ export function CommandPalette() {
         tail: "⌘⇧L",
         run: () => {
           close();
-          useCairn.getState().toggleTheme();
+          useNoteStore.getState().toggleTheme();
+        },
+      },
+      {
+        key: "cmd:settings",
+        title: "Preferences & plan…",
+        icon: Settings,
+        tail: "⌘,",
+        run: () => {
+          close();
+          useNoteStore.getState().setSettingsOpen(true);
         },
       },
       {
@@ -234,7 +244,7 @@ export function CommandPalette() {
         icon: FolderOpen,
         run: () => {
           close();
-          void useCairn.getState().changeVault();
+          void useNoteStore.getState().changeVault();
         },
       },
       {
@@ -251,9 +261,7 @@ export function CommandPalette() {
     const matchedCommands = q
       ? commands.filter((c) => fuzzyScore(q, c.title) !== null)
       : commands;
-    matchedCommands.forEach((c) =>
-      push({ ...c, section: "Commands" }),
-    );
+    matchedCommands.forEach((c) => push({ ...c, section: "Commands" }));
 
     return out;
   }, [query, notes, recent, hits, theme, setPalette, vault]);
@@ -267,117 +275,108 @@ export function CommandPalette() {
     el?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
-  const run = (item: Item) => item.run();
+  if (!open) return null;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          onPointerDown={(e) => {
-            if (e.target === e.currentTarget) setPalette(false);
-          }}
-        >
-          <motion.div
-            className="palette"
-            initial={{ opacity: 0, scale: 0.975, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.985, y: -4 }}
-            transition={{ duration: 0.19, ease: [0.22, 1, 0.36, 1] }}
-            role="dialog"
-            aria-label="Quick open"
-          >
-            <div className="palette-input-row">
-              <Search size={15} strokeWidth={1.8} />
-              <input
-                ref={inputRef}
-                className="palette-input"
-                placeholder="Search notes, or type a command…"
-                value={query}
-                spellCheck={false}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelected(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setSelected((s) => (items.length ? (s + 1) % items.length : 0));
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setSelected((s) => (items.length ? (s - 1 + items.length) % items.length : 0));
-                  } else if (e.key === "Enter") {
-                    e.preventDefault();
-                    const item = items[selected];
-                    if (item) run(item);
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    setPalette(false);
-                  }
-                }}
-              />
-              <span className="kbd">esc</span>
-            </div>
+    <div
+      className="overlay"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) setPalette(false);
+      }}
+    >
+      <div className="palette" role="dialog" aria-label="Quick open">
+        <div className="palette-input-row">
+          <Search size={15} strokeWidth={1.8} />
+          <input
+            ref={inputRef}
+            className="palette-input"
+            placeholder="Search notes, or type a command…"
+            value={query}
+            spellCheck={false}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelected(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSelected((s) => (items.length ? (s + 1) % items.length : 0));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSelected((s) => (items.length ? (s - 1 + items.length) % items.length : 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                const item = items[selected];
+                if (item) item.run();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setPalette(false);
+              }
+            }}
+          />
+          <span className="kbd">esc</span>
+        </div>
 
-            <div className="palette-list" ref={listRef}>
-              {items.length === 0 && (
-                <div className="palette-empty">
-                  No notes or commands match “{query}”.
-                  <br />
-                  Press ⌘N to start a new note instead.
-                </div>
-              )}
-              {items.map((item, i) => {
-                const Icon = item.icon;
-                const showSection = i === 0 || items[i - 1].section !== item.section;
-                return (
-                  <div key={item.key}>
-                    {showSection && <div className="palette-section">{item.section}</div>}
-                    <div
-                      className={`palette-item${i === selected ? " selected" : ""}`}
-                      data-idx={i}
-                      onMouseEnter={() => setSelected(i)}
-                      onClick={() => run(item)}
-                    >
-                      <Icon size={14} strokeWidth={1.7} className="palette-icon" />
-                      <div className="palette-main">
-                        <div className="palette-title">
-                          <Highlight text={item.title} query={query} />
-                        </div>
-                        {item.sub && <div className="palette-sub">{item.sub}</div>}
-                      </div>
-                      {item.tail ? (
-                        <span className="kbd">{item.tail}</span>
-                      ) : (
-                        <ArrowRight size={12} className="palette-enter" />
-                      )}
+        <div className="palette-list" ref={listRef}>
+          {items.length === 0 && (
+            <div className="palette-empty">
+              No notes or commands match “{query}”.
+              <br />
+              Press ⌘N to start a new note instead.
+            </div>
+          )}
+          {items.map((item, i) => {
+            const Icon = item.icon;
+            const showSection = i === 0 || items[i - 1].section !== item.section;
+            return (
+              <div key={item.key}>
+                {showSection && <div className="palette-section">{item.section}</div>}
+                <div
+                  className={`palette-item${i === selected ? " selected" : ""}`}
+                  data-idx={i}
+                  onMouseEnter={() => setSelected(i)}
+                  onClick={() => item.run()}
+                >
+                  <Icon size={14} strokeWidth={1.7} className="palette-icon" />
+                  <div className="palette-main">
+                    <div className="palette-title">
+                      <Highlight text={item.title} query={query} />
                     </div>
+                    {item.sub && <div className="palette-sub">{item.sub}</div>}
                   </div>
-                );
-              })}
-            </div>
+                  {item.tail ? (
+                    <span className="kbd">{item.tail}</span>
+                  ) : (
+                    <ArrowRight size={12} className="palette-enter" />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
-            <div className="palette-foot">
-              <span>
-                <span className="kbd">↑↓</span> move
-              </span>
-              <span>
-                <span className="kbd">↵</span> open
-              </span>
-              <span>
-                <span className="kbd">esc</span> close
-              </span>
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <Sparkles size={10} /> {notes.length} notes indexed
-              </span>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        <div className="palette-foot">
+          <span>
+            <span className="kbd">↑↓</span> move
+          </span>
+          <span>
+            <span className="kbd">↵</span> open
+          </span>
+          <span>
+            <span className="kbd">esc</span> close
+          </span>
+          <span
+            style={{
+              marginLeft: "auto",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+            }}
+          >
+            <Sparkles size={11} /> {notes.length} notes indexed
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }

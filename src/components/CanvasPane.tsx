@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
   Circle,
@@ -22,9 +21,9 @@ import {
   X,
 } from "lucide-react";
 import { CanvasEngine, type TextEditRequest } from "../canvas/engine";
-import { FILL_SWATCHES, PALETTE } from "../canvas/palette";
+import { FILL_SWATCHES, PALETTE, STROKE_SWATCHES, color } from "../canvas/palette";
 import type { ElementStyle, ElementType, Tool } from "../lib/types";
-import { useCairn } from "../lib/store";
+import { useNoteStore } from "../lib/store";
 import { api } from "../lib/api";
 import { titleOf } from "../lib/format";
 import {
@@ -57,8 +56,8 @@ const TOOLS: {
 const WIDTHS = [1.6, 2.4, 3.6, 5.2];
 
 export function CanvasPane({ widthPct }: { widthPct: number }) {
-  const activePath = useCairn((s) => s.activePath);
-  const theme = useCairn((s) => s.theme);
+  const activePath = useNoteStore((s) => s.activePath);
+  const theme = useNoteStore((s) => s.theme);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CanvasEngine | null>(null);
@@ -102,14 +101,14 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const engine = new CanvasEngine(canvas, {
-      theme: useCairn.getState().theme,
+      theme: useNoteStore.getState().theme,
       style: styleRef.current,
       tool: toolRef.current,
       callbacks: {
         onChange: (doc) => {
           setElementCount(doc.elements.length);
           const path = boundPathRef.current;
-          if (path) useCairn.getState().setDrawing(path, doc);
+          if (path) useNoteStore.getState().setDrawing(path, doc);
         },
         onSelection: (count, _canResize, selectedStyle, selectedType) => {
           setSelCount(count);
@@ -136,9 +135,9 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
     if (hooksEnabled) {
       (window as unknown as Record<string, unknown>).__canvasEngine = engine;
     }
-    const path = useCairn.getState().activePath;
+    const path = useNoteStore.getState().activePath;
     boundPathRef.current = path;
-    const tab = useCairn.getState().tabs.find((t) => t.path === path);
+    const tab = useNoteStore.getState().tabs.find((t) => t.path === path);
     engine.setDoc(tab?.drawing ?? null);
     setElementCount(tab?.drawing?.elements.length ?? 0);
     return () => {
@@ -163,7 +162,7 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
     }
     if (activePath !== null) engine.flushPersist();
     boundPathRef.current = activePath;
-    const tab = useCairn.getState().tabs.find((t) => t.path === activePath);
+    const tab = useNoteStore.getState().tabs.find((t) => t.path === activePath);
     engine.setDoc(tab?.drawing ?? null);
     setElementCount(tab?.drawing?.elements.length ?? 0);
   }, [activePath]);
@@ -340,21 +339,13 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
     >
       <canvas ref={canvasRef} />
 
-      <AnimatePresence>
-        {elementCount === 0 && !textEdit && (
-          <motion.div
-            className="canvas-empty"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-          >
-            <Pencil size={16} strokeWidth={1.5} />
-            <div>Sketch the idea</div>
-            <small>P to draw · T to type · or open Assets</small>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {elementCount === 0 && !textEdit && (
+        <div className="canvas-empty">
+          <Pencil size={18} strokeWidth={1.6} />
+          <div>Diagram board</div>
+          <small>P to draw · T to add text · or open Assets</small>
+        </div>
+      )}
 
       <div className="canvas-toolbar">
         {TOOLS.map((t, i) => {
@@ -368,7 +359,7 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
                 title={`${t.label}  ${t.kbd}`}
                 aria-label={t.label}
               >
-                <Icon size={14.5} strokeWidth={1.7} />
+                <Icon size={14.5} strokeWidth={1.75} />
                 <span className="kbd-tip">{t.label}</span>
               </button>
             </div>
@@ -380,18 +371,16 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
           title="Undo  ⌘Z"
           onClick={() => engineRef.current?.undo()}
           disabled={!history.canUndo}
-          style={!history.canUndo ? { opacity: 0.3 } : undefined}
         >
-          <Undo2 size={14} strokeWidth={1.7} />
+          <Undo2 size={14} strokeWidth={1.75} />
         </button>
         <button
           className="tool-btn"
           title="Redo  ⌘⇧Z"
           onClick={() => engineRef.current?.redo()}
           disabled={!history.canRedo}
-          style={!history.canRedo ? { opacity: 0.3 } : undefined}
         >
-          <Redo2 size={14} strokeWidth={1.7} />
+          <Redo2 size={14} strokeWidth={1.75} />
         </button>
         {selCount > 0 && (
           <button
@@ -399,19 +388,23 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
             title="Delete selection  ⌫"
             onClick={() => engineRef.current?.deleteSelection()}
           >
-            <Trash2 size={14} strokeWidth={1.7} />
+            <Trash2 size={14} strokeWidth={1.75} />
           </button>
         )}
         <div className="toolbar-sep" />
-        <button className="tool-btn" title="Zoom to fit  ⇧1" onClick={() => engineRef.current?.zoomToFit()}>
-          <Scan size={14} strokeWidth={1.7} />
+        <button
+          className="tool-btn"
+          title="Zoom to fit  ⇧1"
+          onClick={() => engineRef.current?.zoomToFit()}
+        >
+          <Scan size={14} strokeWidth={1.75} />
         </button>
         <button
           className={`tool-btn${assetsOpen ? " active" : ""}`}
           title="Assets"
           onClick={() => setAssetsOpen((v) => !v)}
         >
-          <LayoutGrid size={14} strokeWidth={1.7} />
+          <LayoutGrid size={14} strokeWidth={1.75} />
         </button>
         <button
           className="tool-btn secondary"
@@ -419,81 +412,83 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
           onClick={async () => {
             const bytes = await engineRef.current?.exportPng();
             if (!bytes) {
-              useCairn.getState().pushToast("Draw something first", "warn");
+              useNoteStore.getState().pushToast("Draw something first", "warn");
               return;
             }
             const name = `${activePath ? titleOf(activePath) : "sketch"}.png`;
             const saved = await api.savePng(name, bytes);
-            if (saved) useCairn.getState().pushToast(`Exported ${name}`);
+            if (saved) useNoteStore.getState().pushToast(`Exported ${name}`);
           }}
         >
-          <Download size={14} strokeWidth={1.7} />
+          <Download size={14} strokeWidth={1.75} />
         </button>
       </div>
 
-      <AnimatePresence>
-        {showStyle && (
-          <motion.div
-            className="canvas-style"
-            initial={{ opacity: 0, y: 8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {showWidth && (
-              <div className="style-row">
-                <span className="style-label">Weight</span>
-                {WIDTHS.map((w) => (
-                  <button
-                    key={w}
-                    className={`width-btn${Math.abs(style.strokeWidth - w) < 0.05 ? " active" : ""}`}
-                    onClick={() => applyStyle({ strokeWidth: w })}
-                    title={`${w}px`}
-                  >
-                    <span
-                      className="width-dot"
-                      style={{ width: 3 + w * 1.5, height: 3 + w * 1.5 }}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-            {showFill && (
-              <div className="style-row">
-                <span className="style-label">Fill</span>
-                {FILL_SWATCHES.map((f) => (
-                  <button
-                    key={f.token}
-                    className={`fill-swatch${style.fill === f.token ? " active" : ""}`}
-                    style={{
-                      background:
-                        f.token === "none"
-                          ? `repeating-linear-gradient(45deg, transparent, transparent 3px, ${PALETTE[theme].grid} 3px, ${PALETTE[theme].grid} 4px)`
-                          : f.token === "ink"
-                            ? PALETTE[theme].inkFill
-                            : PALETTE[theme].accentFill,
-                    }}
-                    title={f.label}
-                    onClick={() => applyStyle({ fill: f.token })}
+      {showStyle && (
+        <div className="canvas-style">
+          <div className="style-row">
+            <span className="style-label">Ink</span>
+            {STROKE_SWATCHES.map((s) => (
+              <button
+                key={s.token}
+                className={`swatch${style.stroke === s.token ? " active" : ""}`}
+                style={{ background: color(s.token, theme) }}
+                title={s.label}
+                onClick={() => applyStyle({ stroke: s.token })}
+              />
+            ))}
+          </div>
+          {showWidth && (
+            <div className="style-row">
+              <span className="style-label">Weight</span>
+              {WIDTHS.map((w) => (
+                <button
+                  key={w}
+                  className={`width-btn${Math.abs(style.strokeWidth - w) < 0.05 ? " active" : ""}`}
+                  onClick={() => applyStyle({ strokeWidth: w })}
+                  title={`${w}px`}
+                >
+                  <span
+                    className="width-dot"
+                    style={{ width: 3 + w * 1.4, height: 3 + w * 1.4 }}
                   />
-                ))}
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+                </button>
+              ))}
+            </div>
+          )}
+          {showFill && (
+            <div className="style-row">
+              <span className="style-label">Fill</span>
+              {FILL_SWATCHES.map((f) => (
+                <button
+                  key={f.token}
+                  className={`fill-swatch${style.fill === f.token ? " active" : ""}`}
+                  style={{
+                    background:
+                      f.token === "none"
+                        ? `repeating-linear-gradient(45deg, transparent, transparent 3px, ${PALETTE[theme].grid} 3px, ${PALETTE[theme].grid} 4px)`
+                        : f.token === "ink"
+                          ? PALETTE[theme].inkFill
+                          : PALETTE[theme].accentFill,
+                  }}
+                  title={f.label}
+                  onClick={() => applyStyle({ fill: f.token })}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
-      <AnimatePresence>
-        {assetsOpen && (
-          <AssetPanel
-            onPick={placeAsset}
-            onClose={() => {
-              setAssetsOpen(false);
-              hostRef.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {assetsOpen && (
+        <AssetPanel
+          onPick={placeAsset}
+          onClose={() => {
+            setAssetsOpen(false);
+            hostRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
 
       <div className="canvas-zoom">
         <button
@@ -521,15 +516,17 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
         </button>
       </div>
 
-      <div className="canvas-hint">
-        {tool === "select"
-          ? "space drag · ⌘scroll zoom · double-click to type"
-          : tool === "hand"
-            ? "drag to roam · ⌘scroll zoom"
-            : tool === "curveArrow"
-              ? "drag an arc · move the middle handle to bend it"
-              : "shift constrains · alt draws from centre"}
-      </div>
+      {!showStyle && (
+        <div className="canvas-hint">
+          {tool === "select"
+            ? "space drag · ⌘scroll zoom · double-click to type"
+            : tool === "hand"
+              ? "drag to pan · ⌘scroll zoom"
+              : tool === "curveArrow"
+                ? "drag an arc · move the middle handle to bend"
+                : "shift constrains · alt draws from centre"}
+        </div>
+      )}
 
       {textEdit && (
         <div
@@ -595,17 +592,13 @@ function AssetPanel({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const t = window.setTimeout(() => inputRef.current?.focus(), 100);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => window.clearTimeout(t);
   }, []);
 
   return (
-    <motion.aside
+    <aside
       className="asset-panel"
-      initial={{ opacity: 0, x: 18 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 14 }}
-      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -617,7 +610,7 @@ function AssetPanel({
         <span>Assets</span>
         <span className="asset-count">{items.length}</span>
         <button className="icon-btn" onClick={onClose} title="Close assets">
-          <X size={12} />
+          <X size={13} />
         </button>
       </div>
       <input
@@ -648,7 +641,7 @@ function AssetPanel({
             onClick={() => onPick(asset)}
           >
             <span className="asset-glyph">
-              <AssetGlyph asset={asset} size={20} strokeWidth={1.6} />
+              <AssetGlyph asset={asset} size={21} strokeWidth={1.6} />
             </span>
             <span className="asset-name">{asset.name}</span>
           </button>
@@ -657,7 +650,7 @@ function AssetPanel({
           <div className="asset-empty">No assets match “{query}”.</div>
         )}
       </div>
-      <div className="asset-foot">Click to place · then drag on the board</div>
-    </motion.aside>
+      <div className="asset-foot">Click an icon to place it on the board</div>
+    </aside>
   );
 }

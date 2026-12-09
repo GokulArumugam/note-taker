@@ -1,7 +1,7 @@
 {
   "name": "note-taker",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,7 +27,6 @@
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "clsx": "^2.1.1",
-    "framer-motion": "^12.6.3",
     "lucide-react": "^0.487.0",
     "perfect-freehand": "^1.2.2",
     "react": "^19.1.0",

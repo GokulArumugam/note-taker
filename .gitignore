@@ -10,3 +10,4 @@ perf-results.json
 
 release/*.dmg
 release/*.zip
+release/SHA256SUMS.txt

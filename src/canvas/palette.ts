@@ -1,41 +1,41 @@
 import type { Theme } from "../lib/types";
 
 /**
- * Strictly monochrome. Tokens are semantic names kept from older drawings so
- * existing sketches still open: every colour is now a shade of ink.
+ * Antigravity-calibrated diagram palette.
+ * Dark mode avoids pure #000/#FFF halation; light mode maintains crisp AA/AAA legibility.
  */
 export const PALETTE = {
   dark: {
-    paper: "#050505",
-    paperSoft: "#0b0b0b",
-    ink: "#f2f2f2",
-    muted: "#8c8c8c",
-    accent: "#d8d8d8",
-    warn: "#bdbdbd",
-    rose: "#e6e6e6",
-    violet: "#c9c9c9",
-    grid: "rgba(255, 255, 255, 0.13)",
-    selection: "#ffffff",
-    selectionSoft: "rgba(255, 255, 255, 0.06)",
-    inkFill: "rgba(255, 255, 255, 0.07)",
-    accentFill: "rgba(255, 255, 255, 0.11)",
-    warnFill: "rgba(255, 255, 255, 0.04)",
+    paper: "#12151B",
+    paperSoft: "#181C24",
+    ink: "#DCE2EC",
+    muted: "#909BAE",
+    accent: "#6090F8",
+    warn: "#E2A856",
+    rose: "#E57A8D",
+    violet: "#A18BF5",
+    grid: "rgba(255, 255, 255, 0.085)",
+    selection: "#6090F8",
+    selectionSoft: "rgba(96, 144, 248, 0.12)",
+    inkFill: "rgba(220, 226, 236, 0.075)",
+    accentFill: "rgba(96, 144, 248, 0.14)",
+    warnFill: "rgba(226, 168, 86, 0.11)",
   },
   light: {
-    paper: "#ffffff",
-    paperSoft: "#f4f4f4",
-    ink: "#111111",
-    muted: "#767676",
-    accent: "#333333",
-    warn: "#555555",
-    rose: "#222222",
-    violet: "#454545",
-    grid: "rgba(0, 0, 0, 0.13)",
-    selection: "#000000",
-    selectionSoft: "rgba(0, 0, 0, 0.05)",
-    inkFill: "rgba(0, 0, 0, 0.06)",
-    accentFill: "rgba(0, 0, 0, 0.1)",
-    warnFill: "rgba(0, 0, 0, 0.03)",
+    paper: "#FCFCFE",
+    paperSoft: "#F3F5F8",
+    ink: "#161B26",
+    muted: "#4F5A70",
+    accent: "#2563EB",
+    warn: "#B45309",
+    rose: "#BE123C",
+    violet: "#6D28D9",
+    grid: "rgba(15, 23, 42, 0.10)",
+    selection: "#2563EB",
+    selectionSoft: "rgba(37, 99, 235, 0.09)",
+    inkFill: "rgba(22, 27, 38, 0.055)",
+    accentFill: "rgba(37, 99, 235, 0.10)",
+    warnFill: "rgba(180, 83, 9, 0.08)",
   },
 } as const;
 
@@ -44,28 +44,28 @@ export type FillToken = "none" | "ink" | "accent" | "warn";
 
 export const STROKE_SWATCHES: { token: ColorToken; label: string }[] = [
   { token: "ink", label: "Ink" },
-  { token: "accent", label: "Light ink" },
-  { token: "muted", label: "Gray" },
+  { token: "muted", label: "Slate" },
+  { token: "accent", label: "Accent" },
 ];
 
 export const FILL_SWATCHES: { token: FillToken; label: string }[] = [
   { token: "none", label: "None" },
-  { token: "ink", label: "Tint" },
-  { token: "accent", label: "Strong tint" },
+  { token: "ink", label: "Subtle tint" },
+  { token: "accent", label: "Accent tint" },
 ];
 
 const FILL_MAP: Record<Theme, Record<string, string>> = {
   dark: {
     none: "transparent",
-    ink: "rgba(255, 255, 255, 0.07)",
-    accent: "rgba(255, 255, 255, 0.13)",
-    warn: "rgba(255, 255, 255, 0.04)",
+    ink: "rgba(220, 226, 236, 0.075)",
+    accent: "rgba(96, 144, 248, 0.14)",
+    warn: "rgba(226, 168, 86, 0.11)",
   },
   light: {
     none: "transparent",
-    ink: "rgba(0, 0, 0, 0.06)",
-    accent: "rgba(0, 0, 0, 0.11)",
-    warn: "rgba(0, 0, 0, 0.03)",
+    ink: "rgba(22, 27, 38, 0.055)",
+    accent: "rgba(37, 99, 235, 0.10)",
+    warn: "rgba(180, 83, 9, 0.08)",
   },
 };
 

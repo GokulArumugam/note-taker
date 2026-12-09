@@ -1,10 +1,26 @@
 import { create } from "zustand";
 import { api } from "./api";
-import type { AppConfig, DrawingDoc, SavePhase, Tab, Theme, TreeNode } from "./types";
+import type {
+  AppConfig,
+  DrawingDoc,
+  EditorFontFamily,
+  EntitlementStatus,
+  SavePhase,
+  Tab,
+  Theme,
+  TreeNode,
+} from "./types";
 
 const SAVE_DEBOUNCE = 450;
 const saveTimers = new Map<string, number>();
 let configTimer: number | undefined;
+let liveSerializer: (() => { path: string; markdown: string } | null) | null = null;
+
+export function registerEditorSerializer(
+  fn: (() => { path: string; markdown: string } | null) | null,
+) {
+  liveSerializer = fn;
+}
 
 export interface Toast {
   id: number;
@@ -12,7 +28,7 @@ export interface Toast {
   tone?: "ok" | "warn";
 }
 
-interface CairnState {
+interface NoteStoreState {
   booted: boolean;
   bootError: string | null;
   vault: string | null;
@@ -22,11 +38,13 @@ interface CairnState {
   activePath: string | null;
   theme: Theme;
   editorFontSize: number;
+  editorFontFamily: EditorFontFamily;
   sidebarOpen: boolean;
   canvasOpen: boolean;
-  split: number; // fraction of workspace given to the canvas
+  split: number;
   focusMode: boolean;
   paletteOpen: boolean;
+  settingsOpen: boolean;
   filter: string;
   renaming: string | null;
   confirmDelete: string | null;
@@ -34,6 +52,7 @@ interface CairnState {
   toasts: Toast[];
   stats: { notes: number; words: number };
   recentVaults: string[];
+  entitlements: EntitlementStatus | null;
 
   boot: () => Promise<void>;
   refreshTree: () => Promise<void>;
@@ -43,6 +62,7 @@ interface CairnState {
   closeOthers: (path: string) => Promise<void>;
   activate: (path: string) => void;
   moveTab: (from: number, to: number) => void;
+  markDirty: (path: string) => void;
   updateContent: (path: string, content: string) => void;
   setDrawing: (path: string, doc: DrawingDoc) => void;
   saveTab: (path: string) => Promise<void>;
@@ -55,17 +75,22 @@ interface CairnState {
   setRenaming: (path: string | null) => void;
   requestDelete: (path: string | null) => void;
   toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
   setEditorFontSize: (size: number) => void;
+  setEditorFontFamily: (family: EditorFontFamily) => void;
   toggleSidebar: () => void;
   toggleCanvas: () => void;
   toggleFocus: () => void;
   setSplit: (v: number) => void;
   setPalette: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
   setFilter: (f: string) => void;
   pushToast: (message: string, tone?: "ok" | "warn") => void;
   dismissToast: (id: number) => void;
   changeVault: () => Promise<void>;
   openDefaultVault: () => Promise<void>;
+  activateLicense: (key: string) => Promise<boolean>;
+  deactivateLicense: () => Promise<void>;
 }
 
 const emptyTab = (path: string, content: string, drawing: DrawingDoc | null): Tab => ({
@@ -80,7 +105,7 @@ const emptyTab = (path: string, content: string, drawing: DrawingDoc | null): Ta
   scrollTop: 0,
 });
 
-export const useCairn = create<CairnState>()((set, get) => {
+export const useNoteStore = create<NoteStoreState>()((set, get) => {
   const persistConfig = (patch: Partial<AppConfig>, delay = 600) => {
     window.clearTimeout(configTimer);
     configTimer = window.setTimeout(() => {
@@ -144,11 +169,13 @@ export const useCairn = create<CairnState>()((set, get) => {
     activePath: null,
     theme: "dark",
     editorFontSize: 15,
+    editorFontFamily: "sans",
     sidebarOpen: true,
     canvasOpen: true,
     split: 0.46,
     focusMode: false,
     paletteOpen: false,
+    settingsOpen: false,
     filter: "",
     renaming: null,
     confirmDelete: null,
@@ -156,20 +183,31 @@ export const useCairn = create<CairnState>()((set, get) => {
     toasts: [],
     stats: { notes: 0, words: 0 },
     recentVaults: [],
+    entitlements: null,
 
     async boot() {
       try {
-        const cfg = await api.getConfig();
+        const [cfg, entitlements] = await Promise.all([
+          api.getConfig(),
+          api.getEntitlements().catch(() => null),
+        ]);
         const theme = cfg.theme ?? "dark";
         applyTheme(theme);
         let vault = cfg.vault;
         if (!vault) vault = await api.defaultVault();
         const editorFontSize = Math.min(24, Math.max(12, cfg.editorFontSize ?? 15));
+        const editorFontFamily: EditorFontFamily =
+          cfg.editorFontFamily === "mono" ? "mono" : "sans";
+        const split = Math.min(0.72, Math.max(0.24, cfg.splitRatio ?? 0.46));
         set({
           vault,
           vaultName: vault.split("/").pop() || "Note Taker",
           theme,
           editorFontSize,
+          editorFontFamily,
+          split,
+          recentVaults: cfg.recentVaults ?? [],
+          entitlements,
         });
         await get().refreshTree();
         const allFiles: string[] = [];
@@ -184,7 +222,7 @@ export const useCairn = create<CairnState>()((set, get) => {
         const initial = remembered.length
           ? remembered
           : [allFiles.find((p) => p.includes("Welcome")) ?? allFiles[0]].filter(Boolean);
-        for (const p of initial.slice(0, 6)) await get().openNote(p);
+        await Promise.all(initial.slice(0, 6).map((p) => get().openNote(p)));
         const active =
           cfg.lastActive && get().tabs.some((t) => t.path === cfg.lastActive)
             ? cfg.lastActive
@@ -203,18 +241,6 @@ export const useCairn = create<CairnState>()((set, get) => {
       try {
         const tree = await api.listTree(vault);
         set({ tree });
-        set((s) => ({
-          tabs: s.tabs.map((t) => {
-            const exists = (function check(nodes: TreeNode[]): boolean {
-              for (const n of nodes) {
-                if (n.path === t.path) return true;
-                if (n.children && check(n.children)) return true;
-              }
-              return false;
-            })(tree);
-            return exists ? t : t;
-          }),
-        }));
       } catch (e) {
         get().pushToast(`Could not read vault: ${String(e)}`, "warn");
       }
@@ -245,11 +271,16 @@ export const useCairn = create<CairnState>()((set, get) => {
           api.loadDrawing(vault, path).catch(() => null),
         ]);
         const tab = emptyTab(path, content, drawing);
-        set((s) => ({
-          tabs: [...s.tabs, tab],
-          activePath: path,
-          paletteOpen: false,
-        }));
+        set((s) => {
+          if (s.tabs.some((t) => t.path === path)) {
+            return { activePath: path, paletteOpen: false };
+          }
+          return {
+            tabs: [...s.tabs, tab],
+            activePath: path,
+            paletteOpen: false,
+          };
+        });
         persistTabs();
       } catch (e) {
         get().pushToast(`Could not open note: ${String(e)}`, "warn");
@@ -272,18 +303,15 @@ export const useCairn = create<CairnState>()((set, get) => {
       persistTabs();
     },
 
-    closeTab(path) {
-      const close = async () => {
-        await get().saveTab(path);
-        const { tabs, activePath } = get();
-        const idx = tabs.findIndex((t) => t.path === path);
-        const next = tabs.filter((t) => t.path !== path);
-        let active = activePath;
-        if (activePath === path) active = next[Math.min(idx, next.length - 1)]?.path ?? null;
-        set({ tabs: next, activePath: active });
-        persistTabs();
-      };
-      return close();
+    async closeTab(path) {
+      await get().saveTab(path);
+      const { tabs, activePath } = get();
+      const idx = tabs.findIndex((t) => t.path === path);
+      const next = tabs.filter((t) => t.path !== path);
+      let active = activePath;
+      if (activePath === path) active = next[Math.min(idx, next.length - 1)]?.path ?? null;
+      set({ tabs: next, activePath: active });
+      persistTabs();
     },
 
     closeOthers(path) {
@@ -293,6 +321,16 @@ export const useCairn = create<CairnState>()((set, get) => {
       set({ tabs: [keep], activePath: path });
       persistTabs();
       return Promise.resolve();
+    },
+
+    markDirty(path) {
+      const existing = get().tabs.find((t) => t.path === path);
+      if (existing && !existing.dirty) {
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.path === path ? { ...t, dirty: true } : t)),
+        }));
+      }
+      scheduleSave(path);
     },
 
     updateContent(path, content) {
@@ -323,9 +361,32 @@ export const useCairn = create<CairnState>()((set, get) => {
 
     async saveTab(path) {
       const vault = get().vault;
+      if (!vault) return;
+
+      // Pull fresh markdown from live editor if this tab is currently mounted
+      if (liveSerializer) {
+        const snap = liveSerializer();
+        if (snap && snap.path === path) {
+          const current = get().tabs.find((t) => t.path === path);
+          if (current && current.content !== snap.markdown) {
+            set((s) => ({
+              tabs: s.tabs.map((t) =>
+                t.path === path
+                  ? {
+                      ...t,
+                      content: snap.markdown,
+                      dirty: snap.markdown !== t.savedContent,
+                    }
+                  : t,
+              ),
+            }));
+          }
+        }
+      }
+
       const tab = get().tabs.find((t) => t.path === path);
-      if (!vault || !tab) return;
-      if (!tab.dirty && !tab.drawingDirty) return;
+      if (!tab || (!tab.dirty && !tab.drawingDirty)) return;
+
       const contentAtSave = tab.content;
       const drawingAtSave = tab.drawing;
       markPhase(path, "saving");
@@ -351,7 +412,7 @@ export const useCairn = create<CairnState>()((set, get) => {
         markPhase(path, "saved");
         const still = get().tabs.find((t) => t.path === path);
         if (still?.dirty || still?.drawingDirty) scheduleSave(path);
-        if (get().tabs.length === 1) void get().refreshStats();
+        void get().refreshStats();
       } catch (e) {
         markPhase(path, "error");
         get().pushToast(`Save failed: ${String(e)}`, "warn");
@@ -461,6 +522,9 @@ export const useCairn = create<CairnState>()((set, get) => {
 
     toggleTheme() {
       const theme: Theme = get().theme === "dark" ? "light" : "dark";
+      get().setTheme(theme);
+    },
+    setTheme(theme) {
       applyTheme(theme);
       set({ theme });
       persistConfig({ theme }, 0);
@@ -469,6 +533,10 @@ export const useCairn = create<CairnState>()((set, get) => {
       const next = Math.min(24, Math.max(12, Math.round(size)));
       set({ editorFontSize: next });
       persistConfig({ editorFontSize: next }, 120);
+    },
+    setEditorFontFamily(family) {
+      set({ editorFontFamily: family });
+      persistConfig({ editorFontFamily: family }, 120);
     },
 
     toggleSidebar() {
@@ -484,10 +552,15 @@ export const useCairn = create<CairnState>()((set, get) => {
       set((s) => ({ focusMode: !s.focusMode }));
     },
     setSplit(v) {
-      set({ split: Math.min(0.72, Math.max(0.24, v)) });
+      const next = Math.min(0.72, Math.max(0.24, v));
+      set({ split: next });
+      persistConfig({ splitRatio: next }, 400);
     },
     setPalette(open) {
       set({ paletteOpen: open });
+    },
+    setSettingsOpen(open) {
+      set({ settingsOpen: open });
     },
     setFilter(filter) {
       set({ filter });
@@ -539,8 +612,33 @@ export const useCairn = create<CairnState>()((set, get) => {
         get().pushToast(String(e), "warn");
       }
     },
+
+    async activateLicense(key) {
+      try {
+        const status = await api.activateLicense(key);
+        set({ entitlements: status });
+        get().pushToast("Pro license activated");
+        return true;
+      } catch (e) {
+        get().pushToast(String(e), "warn");
+        return false;
+      }
+    },
+
+    async deactivateLicense() {
+      try {
+        const status = await api.deactivateLicense();
+        set({ entitlements: status });
+        get().pushToast("License removed");
+      } catch (e) {
+        get().pushToast(String(e), "warn");
+      }
+    },
   };
 });
+
+/** Backward-compatible alias used by E2E and perf hooks. */
+export const useCairn = useNoteStore;
 
 function findFirstNote(tree: TreeNode[]): string | null {
   for (const n of tree) {

@@ -341,4 +341,64 @@ test.describe("Note Taker", () => {
     await page.locator('button[title="Zoom in"]').click();
     await expect(page.locator(".zoom-value")).not.toHaveText("90%");
   });
+
+  test("dark and light themes maintain calibrated WCAG contrast", async ({ page }) => {
+    const measureContrast = () =>
+      page.evaluate(() => {
+        const parseRgb = (s: string) => {
+          const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0];
+        };
+        const lum = ([r, g, b]: number[]) => {
+          const toLin = (c: number) => {
+            const v = c / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+        };
+        const ratio = (c1: string, c2: string) => {
+          const l1 = lum(parseRgb(c1));
+          const l2 = lum(parseRgb(c2));
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        const editorBg = getComputedStyle(document.querySelector(".editor-pane")!).backgroundColor;
+        const proseColor = getComputedStyle(document.querySelector(".tiptap-surface")!).color;
+        const sidebarBg = getComputedStyle(document.querySelector(".sidebar")!).backgroundColor;
+        const treeColor = getComputedStyle(document.querySelector(".tree-row")!).color;
+        const crumbColor = getComputedStyle(document.querySelector(".doc-breadcrumb")!).color;
+        return {
+          prose: ratio(proseColor, editorBg),
+          tree: ratio(treeColor, sidebarBg),
+          crumb: ratio(crumbColor, editorBg),
+        };
+      });
+
+    // Dark theme: comfortable, calm contrast (not harsh 21:1 #000/#FFF)
+    const dark = await measureContrast();
+    expect(dark.prose).toBeGreaterThan(10);
+    expect(dark.prose).toBeLessThan(16.5);
+    expect(dark.tree).toBeGreaterThan(6);
+
+    // Light theme: crisp ink, zero washed-out secondary text
+    await page.locator('button[title^="Switch to light"]').click();
+    await page.waitForTimeout(250);
+    const light = await measureContrast();
+    expect(light.prose).toBeGreaterThan(12);
+    expect(light.tree).toBeGreaterThan(6.5);
+    expect(light.crumb).toBeGreaterThan(4.5);
+  });
+
+  test("preferences modal switches typeface and validates license tier", async ({ page }) => {
+    await page.keyboard.press("Meta+,");
+    await expect(page.locator(".settings-modal")).toBeVisible();
+    await page.locator(".segmented button", { hasText: "Mono" }).click();
+    await expect(page.locator(".tiptap-wrap")).toHaveClass(/font-mono/);
+
+    await page.locator(".license-row input").fill("NT-PRO-TEST2026-ABCDEF12");
+    await page.locator(".license-row .btn.primary").click();
+    await expect(page.locator(".plan-badge.pro")).toBeVisible();
+
+    await page.locator(".plan-actions .btn").click();
+    await expect(page.locator(".plan-badge")).toContainText("Free");
+  });
 });

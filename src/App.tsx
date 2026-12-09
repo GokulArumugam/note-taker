@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import clsx from "clsx";
 import { AlertTriangle, RotateCcw } from "lucide-react";
-import { useCairn } from "./lib/store";
+import { useNoteStore } from "./lib/store";
 import { isTauri } from "./lib/api";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
@@ -11,20 +11,21 @@ import { StatusBar } from "./components/StatusBar";
 import { SplitDivider } from "./components/SplitDivider";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { SettingsModal } from "./components/SettingsModal";
 import { EmptyState } from "./components/EmptyState";
 import { Toasts } from "./components/Toasts";
 import { Logo } from "./components/Logo";
 
 export default function App() {
-  const booted = useCairn((s) => s.booted);
-  const bootError = useCairn((s) => s.bootError);
-  const boot = useCairn((s) => s.boot);
-  const activePath = useCairn((s) => s.activePath);
-  const sidebarOpen = useCairn((s) => s.sidebarOpen);
-  const canvasOpen = useCairn((s) => s.canvasOpen);
-  const focusMode = useCairn((s) => s.focusMode);
-  const split = useCairn((s) => s.split);
-  const vault = useCairn((s) => s.vault);
+  const booted = useNoteStore((s) => s.booted);
+  const bootError = useNoteStore((s) => s.bootError);
+  const boot = useNoteStore((s) => s.boot);
+  const activePath = useNoteStore((s) => s.activePath);
+  const sidebarOpen = useNoteStore((s) => s.sidebarOpen);
+  const canvasOpen = useNoteStore((s) => s.canvasOpen);
+  const focusMode = useNoteStore((s) => s.focusMode);
+  const split = useNoteStore((s) => s.split);
+  const vault = useNoteStore((s) => s.vault);
 
   useEffect(() => {
     void boot();
@@ -34,11 +35,16 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
-      const state = useCairn.getState();
+      const state = useNoteStore.getState();
 
       if (mod && key === "k") {
         e.preventDefault();
         state.setPalette(true);
+        return;
+      }
+      if (mod && key === ",") {
+        e.preventDefault();
+        state.setSettingsOpen(!state.settingsOpen);
         return;
       }
       if (mod && key === "n") {
@@ -96,7 +102,8 @@ export default function App() {
         return;
       }
       if (key === "escape") {
-        if (state.paletteOpen) state.setPalette(false);
+        if (state.settingsOpen) state.setSettingsOpen(false);
+        else if (state.paletteOpen) state.setPalette(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -106,7 +113,7 @@ export default function App() {
   useEffect(() => {
     const flush = () => {
       window.dispatchEvent(new Event("notetaker:flush-editor"));
-      void useCairn.getState().flushAll();
+      void useNoteStore.getState().flushAll();
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();
@@ -130,7 +137,7 @@ export default function App() {
         const fn = await win.onCloseRequested(async (event) => {
           event.preventDefault();
           window.dispatchEvent(new Event("notetaker:flush-editor"));
-          await useCairn.getState().flushAll();
+          await useNoteStore.getState().flushAll();
           await win.destroy();
         });
         if (cancelled) fn();
@@ -158,15 +165,15 @@ export default function App() {
     return (
       <div className="boot">
         <AlertTriangle size={26} style={{ color: "var(--amber)" }} />
-        <div className="boot-text" style={{ textTransform: "none", maxWidth: 420, textAlign: "center" }}>
+        <div className="boot-text" style={{ maxWidth: 420, textAlign: "center" }}>
           Could not open the vault
-          <div style={{ marginTop: 8, color: "var(--text-faint)", lineHeight: 1.7 }}>{bootError}</div>
+          <div style={{ marginTop: 8, color: "var(--text-faint)", lineHeight: 1.6 }}>{bootError}</div>
         </div>
         <div className="empty-actions">
           <button className="btn primary" onClick={() => void boot()}>
-            <RotateCcw size={12} /> Retry
+            <RotateCcw size={13} /> Retry
           </button>
-          <button className="btn" onClick={() => void useCairn.getState().changeVault()}>
+          <button className="btn" onClick={() => void useNoteStore.getState().changeVault()}>
             Choose a folder
           </button>
         </div>
@@ -199,6 +206,7 @@ export default function App() {
       </main>
       <CommandPalette />
       <ConfirmDialog />
+      <SettingsModal />
       <Toasts />
     </div>
   );

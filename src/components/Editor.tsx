@@ -16,8 +16,11 @@ import {
   Bold,
   Check,
   Code2,
+  Copy,
   Ellipsis,
   ExternalLink,
+  Heading1,
+  Heading2,
   Italic,
   Link2,
   List,
@@ -30,7 +33,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useCairn } from "../lib/store";
+import { registerEditorSerializer, useNoteStore } from "../lib/store";
 import { titleOf } from "../lib/format";
 import { api } from "../lib/api";
 import { ContextMenu } from "./ContextMenu";
@@ -59,6 +62,14 @@ const LANGUAGES = [
 
 function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
   const language = (node.attrs.language as string) || "plaintext";
+  const [copied, setCopied] = useState(false);
+
+  const copyCode = () => {
+    void navigator.clipboard.writeText(node.textContent);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+  };
+
   return (
     <NodeViewWrapper className="code-block-node">
       <div className="code-block-head" contentEditable={false}>
@@ -74,6 +85,15 @@ function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="code-copy-btn"
+          onClick={copyCode}
+          title="Copy code"
+        >
+          {copied ? <Check size={11} /> : <Copy size={11} />}
+          <span>{copied ? "Copied" : "Copy"}</span>
+        </button>
       </div>
       <NodeViewContent className="code-body" />
     </NodeViewWrapper>
@@ -98,21 +118,31 @@ function safeUrl(raw: string): string | null {
   return url;
 }
 
+function getMarkdownFrom(ed: NonNullable<ReturnType<typeof useEditor>>): string {
+  return (
+    ed.storage as unknown as {
+      markdown: { getMarkdown: () => string };
+    }
+  ).markdown.getMarkdown();
+}
+
 export function Editor() {
-  const activePath = useCairn((s) => s.activePath);
-  const phase = useCairn((s) => (s.activePath ? s.phases[s.activePath] : undefined));
-  const dirty = useCairn((s) => {
+  const activePath = useNoteStore((s) => s.activePath);
+  const phase = useNoteStore((s) => (s.activePath ? s.phases[s.activePath] : undefined));
+  const dirty = useNoteStore((s) => {
     const t = s.tabs.find((x) => x.path === s.activePath);
     return !!(t?.dirty || t?.drawingDirty);
   });
-  const globalFontSize = useCairn((s) => s.editorFontSize);
-  const setEditorFontSize = useCairn((s) => s.setEditorFontSize);
-  const setRenaming = useCairn((s) => s.setRenaming);
-  const requestDelete = useCairn((s) => s.requestDelete);
-  const setPalette = useCairn((s) => s.setPalette);
+  const globalFontSize = useNoteStore((s) => s.editorFontSize);
+  const editorFontFamily = useNoteStore((s) => s.editorFontFamily);
+  const setEditorFontSize = useNoteStore((s) => s.setEditorFontSize);
+  const setRenaming = useNoteStore((s) => s.setRenaming);
+  const requestDelete = useNoteStore((s) => s.requestDelete);
+  const setPalette = useNoteStore((s) => s.setPalette);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pathRef = useRef<string | null>(null);
   const suppressRef = useRef(false);
+  const syncTimerRef = useRef<number | undefined>(undefined);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -123,7 +153,7 @@ export function Editor() {
     [activePath],
   );
 
-  const initial = useCairn.getState().tabs.find((t) => t.path === activePath);
+  const initial = useNoteStore.getState().tabs.find((t) => t.path === activePath);
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -140,7 +170,7 @@ export function Editor() {
         },
       }),
       Placeholder.configure({
-        placeholder: "Start typing. Use the toolbar for bold, lists, links and code.",
+        placeholder: "Start writing…",
       }),
       CodeBlockWithView.configure({
         defaultLanguage: "plaintext",
@@ -169,14 +199,18 @@ export function Editor() {
       if (suppressRef.current) return;
       const path = pathRef.current;
       if (!path) return;
-      try {
-        const md = (ed.storage as unknown as {
-          markdown: { getMarkdown: () => string };
-        }).markdown.getMarkdown();
-        useCairn.getState().updateContent(path, md);
-      } catch {
-        /* keep typing even if serialization hiccups */
-      }
+      // O(1) dirty mark on keystroke — zero Markdown serialization in the keystroke hot path
+      useNoteStore.getState().markDirty(path);
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = window.setTimeout(() => {
+        if (pathRef.current !== path) return;
+        try {
+          const md = getMarkdownFrom(ed);
+          useNoteStore.getState().updateContent(path, md);
+        } catch {
+          /* ignore serialization error while editing */
+        }
+      }, 160);
     },
   });
 
@@ -185,6 +219,8 @@ export function Editor() {
     selector: ({ editor: ed }) =>
       ed
         ? {
+            h1: ed.isActive("heading", { level: 1 }),
+            h2: ed.isActive("heading", { level: 2 }),
             bold: ed.isActive("bold"),
             italic: ed.isActive("italic"),
             bullet: ed.isActive("bulletList"),
@@ -198,16 +234,15 @@ export function Editor() {
   });
 
   const flushEditor = () => {
+    window.clearTimeout(syncTimerRef.current);
     const ed = editor;
     const path = pathRef.current;
     if (!ed || !path) return;
     try {
-      const md = (ed.storage as unknown as {
-        markdown: { getMarkdown: () => string };
-      }).markdown.getMarkdown();
-      const current = useCairn.getState().tabs.find((t) => t.path === path);
+      const md = getMarkdownFrom(ed);
+      const current = useNoteStore.getState().tabs.find((t) => t.path === path);
       if (current && current.content !== md) {
-        useCairn.getState().updateContent(path, md);
+        useNoteStore.getState().updateContent(path, md);
       }
     } catch {
       /* ignore */
@@ -215,7 +250,23 @@ export function Editor() {
   };
 
   useEffect(() => {
-    const vault = useCairn.getState().vault ?? "";
+    if (!editor) return;
+    registerEditorSerializer(() => {
+      const path = pathRef.current;
+      if (!path) return null;
+      try {
+        return { path, markdown: getMarkdownFrom(editor) };
+      } catch {
+        return null;
+      }
+    });
+    return () => {
+      registerEditorSerializer(null);
+    };
+  }, [editor]);
+
+  useEffect(() => {
+    const vault = useNoteStore.getState().vault ?? "";
     if (vault !== cachedVault) {
       scrollMemory.clear();
       cachedVault = vault;
@@ -225,7 +276,7 @@ export function Editor() {
     if (pathRef.current) flushEditor();
     pathRef.current = activePath;
     if (!activePath) return;
-    const tab = useCairn.getState().tabs.find((t) => t.path === activePath);
+    const tab = useNoteStore.getState().tabs.find((t) => t.path === activePath);
     suppressRef.current = true;
     editor.commands.setContent(tab?.content ?? "", { emitUpdate: false });
     suppressRef.current = false;
@@ -234,7 +285,7 @@ export function Editor() {
       if (scrollRef.current) scrollRef.current.scrollTop = top;
       if (
         document.activeElement === document.body &&
-        !useCairn.getState().renaming
+        !useNoteStore.getState().renaming
       ) {
         editor.commands.focus("start");
       }
@@ -301,7 +352,7 @@ export function Editor() {
     if (!editor) return;
     const url = safeUrl(linkUrl);
     if (!url) {
-      useCairn.getState().pushToast("Enter a web address", "warn");
+      useNoteStore.getState().pushToast("Enter a web address", "warn");
       return;
     }
     if (editor.state.selection.empty && !editor.isActive("link")) {
@@ -332,53 +383,22 @@ export function Editor() {
 
   return (
     <div className="editor-pane">
-      <div className="editor-head">
-        <div className="breadcrumb">
-          {dirs.length > 0 ? (
-            dirs.map((d, i) => (
-              <span key={i} style={{ display: "contents" }}>
-                <span className="crumb">{d}</span>
-                <span className="crumb-sep">/</span>
-              </span>
-            ))
-          ) : (
-            <>
-              <span className="crumb">vault</span>
-              <span className="crumb-sep">/</span>
-            </>
-          )}
-          <span className="crumb current">{titleOf(activePath)}</span>
-        </div>
-        <div className="editor-head-actions">
-          {(phase || dirty) && (
-            <span className={`save-chip ${phase === "error" ? "error" : dirty ? "saving" : phase}`}>
-              {phase === "error" ? (
-                <>Save failed</>
-              ) : dirty ? (
-                <>
-                  <span className="save-dot" /> Saving
-                </>
-              ) : (
-                <>
-                  <Check size={10} /> Saved
-                </>
-              )}
-            </span>
-          )}
-          <button
-            className="icon-btn"
-            title="Note actions"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setMenu({ x: r.right - 176, y: r.bottom + 5 });
-            }}
-          >
-            <Ellipsis size={13} />
-          </button>
-        </div>
-      </div>
-
       <div className="format-bar">
+        <button
+          className={`fmt-btn${tstate?.h1 ? " active" : ""}`}
+          title="Heading 1"
+          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+        >
+          <Heading1 size={14} strokeWidth={2} />
+        </button>
+        <button
+          className={`fmt-btn${tstate?.h2 ? " active" : ""}`}
+          title="Heading 2"
+          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+        >
+          <Heading2 size={14} strokeWidth={2} />
+        </button>
+        <span className="fmt-sep" />
         <button
           className={`fmt-btn${tstate?.bold ? " active" : ""}`}
           title="Bold  ⌘B"
@@ -436,9 +456,9 @@ export function Editor() {
           }}
         >
           <Code2 size={13.5} strokeWidth={2} />
-          <span>Code block</span>
+          <span>Code</span>
         </button>
-        <span className="fmt-sep" />
+        <span className="fmt-sep undo-sep" />
         <button
           className="fmt-btn undo-btn"
           title="Undo  ⌘Z"
@@ -457,6 +477,25 @@ export function Editor() {
         </button>
 
         <span className="format-spacer" />
+
+        {(phase || dirty) && (
+          <span
+            className={`save-chip ${phase === "error" ? "error" : dirty ? "saving" : phase}`}
+          >
+            {phase === "error" ? (
+              <>Save failed</>
+            ) : dirty ? (
+              <>
+                <span className="save-dot" /> Saving
+              </>
+            ) : (
+              <>
+                <Check size={10} /> Saved
+              </>
+            )}
+          </span>
+        )}
+
         <div className="font-size">
           <button
             className="font-size-btn"
@@ -465,7 +504,6 @@ export function Editor() {
             disabled={globalFontSize <= 12}
           >
             <Minus size={11} />
-            <span>A</span>
           </button>
           <span className="font-size-value">{globalFontSize}</span>
           <button
@@ -475,14 +513,24 @@ export function Editor() {
             disabled={globalFontSize >= 24}
           >
             <Plus size={11} />
-            <span>A</span>
           </button>
         </div>
+
+        <button
+          className="icon-btn"
+          title="Note actions"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right - 176, y: r.bottom + 5 });
+          }}
+        >
+          <Ellipsis size={14} />
+        </button>
       </div>
 
       {linkOpen && (
         <div className="link-popover">
-          <div className="link-popover-title">Link</div>
+          <div className="link-popover-title">Link URL</div>
           <div className="link-popover-row">
             <input
               ref={linkInputRef}
@@ -509,7 +557,7 @@ export function Editor() {
               title="Close"
               onClick={() => setLinkOpen(false)}
             >
-              <X size={12} />
+              <X size={13} />
             </button>
           </div>
           {tstate?.link && (
@@ -533,9 +581,25 @@ export function Editor() {
         }}
       >
         <div
-          className="tiptap-wrap"
+          className={`tiptap-wrap${editorFontFamily === "mono" ? " font-mono" : ""}`}
           style={{ "--note-size": `${globalFontSize}px` } as React.CSSProperties}
         >
+          <div className="doc-breadcrumb">
+            {dirs.length > 0 ? (
+              dirs.map((d, i) => (
+                <span key={i} style={{ display: "contents" }}>
+                  <span className="crumb">{d}</span>
+                  <span className="crumb-sep">/</span>
+                </span>
+              ))
+            ) : (
+              <>
+                <span className="crumb">Vault</span>
+                <span className="crumb-sep">/</span>
+              </>
+            )}
+            <span className="crumb current">{titleOf(activePath)}</span>
+          </div>
           <EditorContent editor={editor} />
         </div>
       </div>
@@ -549,7 +613,7 @@ export function Editor() {
             {
               label: "Reveal in Finder",
               icon: ExternalLink,
-              onClick: () => void api.reveal(useCairn.getState().vault ?? "", activePath),
+              onClick: () => void api.reveal(useNoteStore.getState().vault ?? "", activePath),
             },
             {
               label: "Quick open",
