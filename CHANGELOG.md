@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2.0 — 10 Dec 2026
+
+- **100% free & open-source:** Removed all subscription, plan, and license-key
+  scaffolding from both the Rust core and the UI. Preferences (`⌘,`) now focuses
+  purely on Appearance, Typeface, Font Size, and Vault management.
+- **Public repository release:** Made `GokulArumugam/note-taker` public with
+  direct DMG downloads and a working one-command macOS installer (`scripts/install.sh`).
+
+---
+
 ## v2.1.1 — 10 Dec 2026
 
 - **Fixed broken macOS bundle signature (`is damaged / Move to Bin`):** Configured

@@ -1,16 +1,22 @@
 # Note Taker
 
-**Plain notes. Real diagrams. Built in Rust for macOS.**
+**Plain notes. Real diagrams. Free, local-first, and built in Rust for macOS.**
 
-A fast, local-first macOS app for learning and system design. The left pane is a
-calm rich-text note editor backed by portable Markdown files; the right pane is
-a 60 fps diagram board with a 127-icon architecture asset library.
+A fast, completely free, local-first macOS app for learning and system design.
+The left pane is a calm rich-text note editor backed by portable Markdown files
+with VS Code syntax highlighting and free image pasting; the right pane is a
+60 fps diagram board with a 127-icon architecture asset library.
 
 ### Download for macOS (Apple Silicon)
 
-[![Download Note Taker v2.1.1](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.1.1.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
+[![Download Note Taker v2.2.0](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.2.0.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
 
-> Direct link: [NoteTaker-macOS-arm64.dmg](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg) · [All Releases & SHA-256 Checksums](https://github.com/GokulArumugam/note-taker/releases)
+> **Fastest install (one command, no Gatekeeper popup):**
+> ```bash
+> zsh <(curl -fsSL https://raw.githubusercontent.com/GokulArumugam/note-taker/main/scripts/install.sh)
+> ```
+>
+> Or download the DMG directly: [NoteTaker-macOS-arm64.dmg](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg) · [All Releases & SHA-256 Checksums](https://github.com/GokulArumugam/note-taker/releases)
 
 ![Note Taker, dark](shots/01-dark.png)
 
@@ -59,7 +65,8 @@ language in standard fenced Markdown and include one-click copy.
 | Shortcut | Action |
 | --- | --- |
 | `⌘K` | Quick open & instant Rust full-text search |
-| `⌘,` | Preferences & Plan |
+| `⌘,` | Preferences |
+| `⌘+` / `⌘-` / `⌘0` | Zoom canvas (when focused) or scale note text size |
 | `⌘N` / `⌘⇧N` | New note / folder |
 | `⌘S` | Force save (autosave is always on) |
 | `⌘W` | Close tab |
@@ -77,20 +84,17 @@ language in standard fenced Markdown and include one-click copy.
 
 ## Installing from GitHub Releases
 
-### Option A — Browser DMG download
-1. Click **Download for macOS (arm64)** above to download `NoteTaker-macOS-arm64.dmg`.
-2. Open the DMG and drag **Note Taker** into **Applications**.
-3. Because this release is ad-hoc signed (not yet Apple Developer notarized), browsers attach macOS's `com.apple.quarantine` flag. On first install, run this once in Terminal so macOS opens it cleanly:
-
-```bash
-xattr -cr "/Applications/Note Taker.app" && open "/Applications/Note Taker.app"
-```
-
-### Option B — One-command Terminal install (no quarantine dialog)
+### Option A — One-command Terminal install (recommended — no Gatekeeper popup)
 ```bash
 zsh <(curl -fsSL https://raw.githubusercontent.com/GokulArumugam/note-taker/main/scripts/install.sh)
 ```
-*(Works with `gh` auth on private repos too: clone or run `./scripts/install.sh`.)*
+
+### Option B — Browser DMG download
+1. Click **Download for macOS (arm64)** above to download `NoteTaker-macOS-arm64.dmg`.
+2. Open the DMG and drag **Note Taker** into **Applications**.
+3. Because this free open-source release is ad-hoc signed (not Apple Developer notarized), macOS Gatekeeper shows a warning on first launch:
+   - **GUI:** Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+   - **Or Terminal:** `xattr -cr "/Applications/Note Taker.app" && open "/Applications/Note Taker.app"`
 
 Requires macOS 11+ on Apple Silicon (arm64).
 
@@ -103,7 +107,7 @@ Requires macOS 11+ on Apple Silicon (arm64).
 │  ├─ Custom 60 fps 2D CanvasEngine             ├─ search.rs (VaultIndex cache)│
 │  ├─ 127-icon SVG asset registry               ├─ drawing.rs (SHA-256 sidecar)│
 │  ├─ Zustand store (zero framer-motion)        ├─ config.rs (atomic JSON)     │
-│  ├─ Antigravity CSS token system              ├─ entitlements.rs (Free/Pro)  │
+│  ├─ Antigravity CSS token system              ├─ error.rs (typed errors)     │
 │  └─ Command palette & Preferences (⌘,)        └─ commands.rs (Tauri IPC)     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```

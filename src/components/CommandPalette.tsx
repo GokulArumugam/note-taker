@@ -230,7 +230,7 @@ export function CommandPalette() {
       },
       {
         key: "cmd:settings",
-        title: "Preferences & plan…",
+        title: "Preferences…",
         icon: Settings,
         tail: "⌘,",
         run: () => {

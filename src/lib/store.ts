@@ -4,7 +4,6 @@ import type {
   AppConfig,
   DrawingDoc,
   EditorFontFamily,
-  EntitlementStatus,
   SavePhase,
   Tab,
   Theme,
@@ -52,7 +51,6 @@ interface NoteStoreState {
   toasts: Toast[];
   stats: { notes: number; words: number };
   recentVaults: string[];
-  entitlements: EntitlementStatus | null;
 
   boot: () => Promise<void>;
   refreshTree: () => Promise<void>;
@@ -89,8 +87,6 @@ interface NoteStoreState {
   dismissToast: (id: number) => void;
   changeVault: () => Promise<void>;
   openDefaultVault: () => Promise<void>;
-  activateLicense: (key: string) => Promise<boolean>;
-  deactivateLicense: () => Promise<void>;
 }
 
 const emptyTab = (path: string, content: string, drawing: DrawingDoc | null): Tab => ({
@@ -183,14 +179,10 @@ export const useNoteStore = create<NoteStoreState>()((set, get) => {
     toasts: [],
     stats: { notes: 0, words: 0 },
     recentVaults: [],
-    entitlements: null,
 
     async boot() {
       try {
-        const [cfg, entitlements] = await Promise.all([
-          api.getConfig(),
-          api.getEntitlements().catch(() => null),
-        ]);
+        const cfg = await api.getConfig();
         const theme = cfg.theme ?? "dark";
         applyTheme(theme);
         let vault = cfg.vault;
@@ -207,7 +199,6 @@ export const useNoteStore = create<NoteStoreState>()((set, get) => {
           editorFontFamily,
           split,
           recentVaults: cfg.recentVaults ?? [],
-          entitlements,
         });
         await get().refreshTree();
         const allFiles: string[] = [];
@@ -608,28 +599,6 @@ export const useNoteStore = create<NoteStoreState>()((set, get) => {
         const first = findFirstNote(get().tree);
         if (first) await get().openNote(first);
         get().pushToast("Opened starter vault");
-      } catch (e) {
-        get().pushToast(String(e), "warn");
-      }
-    },
-
-    async activateLicense(key) {
-      try {
-        const status = await api.activateLicense(key);
-        set({ entitlements: status });
-        get().pushToast("Pro license activated");
-        return true;
-      } catch (e) {
-        get().pushToast(String(e), "warn");
-        return false;
-      }
-    },
-
-    async deactivateLicense() {
-      try {
-        const status = await api.deactivateLicense();
-        set({ entitlements: status });
-        get().pushToast("License removed");
       } catch (e) {
         get().pushToast(String(e), "warn");
       }

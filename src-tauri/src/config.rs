@@ -18,7 +18,6 @@ pub struct AppConfig {
     pub editor_font_size: u32,
     pub editor_font_family: String,
     pub split_ratio: f64,
-    pub license_key: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -32,7 +31,6 @@ impl Default for AppConfig {
             editor_font_size: 15,
             editor_font_family: "sans".into(),
             split_ratio: 0.46,
-            license_key: None,
         }
     }
 }

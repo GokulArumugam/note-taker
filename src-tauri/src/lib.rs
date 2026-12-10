@@ -1,7 +1,6 @@
 mod commands;
 mod config;
 mod drawing;
-mod entitlements;
 mod error;
 mod search;
 mod vault;
@@ -60,9 +59,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::set_config,
-            commands::get_entitlements,
-            commands::activate_license,
-            commands::deactivate_license,
             commands::pick_vault,
             commands::default_vault,
             commands::list_tree,
@@ -99,7 +95,6 @@ pub fn run() {
 mod tests {
     use super::config::merge_json;
     use super::drawing::{drawing_path, load_drawing_at, save_drawing_at};
-    use super::entitlements::{evaluate, issue_pro_key, validate_license_key, PlanTier};
     use super::search::{search_at, stats_at, VaultIndex};
     use super::vault::{
         build_tree, create_folder_at, create_note_at, delete_entry_at, migrate_storage,
@@ -290,24 +285,6 @@ mod tests {
         assert!(load_drawing_at(&root, "A.md").unwrap().is_some());
         assert!(save_drawing_at(&root, "A.md", "not json").is_err());
         assert!(load_drawing_at(&root, "B.md").unwrap().is_none());
-    }
-
-    #[test]
-    fn entitlements_validate_offline_license_keys() {
-        let free = evaluate(None);
-        assert_eq!(free.tier, PlanTier::Free);
-        assert!(free.features.local_vault);
-        assert!(!free.features.cloud_sync);
-
-        let key = issue_pro_key("GOKUL2026");
-        assert!(validate_license_key(&key).is_ok());
-        let pro = evaluate(Some(&key));
-        assert_eq!(pro.tier, PlanTier::Pro);
-        assert!(pro.features.cloud_sync);
-        assert!(pro.license_hint.is_some());
-
-        assert!(validate_license_key("NT-PRO-FAKE-00000000").is_err());
-        assert_eq!(evaluate(Some("NT-PRO-FAKE-00000000")).tier, PlanTier::Free);
     }
 
     #[test]

@@ -1,14 +1,4 @@
-import { useState } from "react";
-import {
-  Check,
-  FolderOpen,
-  FolderSearch,
-  KeyRound,
-  Moon,
-  Sparkles,
-  Sun,
-  X,
-} from "lucide-react";
+import { FolderOpen, FolderSearch, Moon, Sun, X } from "lucide-react";
 import { useNoteStore } from "../lib/store";
 import { api } from "../lib/api";
 
@@ -23,24 +13,8 @@ export function SettingsModal() {
   const setFontFamily = useNoteStore((s) => s.setEditorFontFamily);
   const vault = useNoteStore((s) => s.vault);
   const changeVault = useNoteStore((s) => s.changeVault);
-  const entitlements = useNoteStore((s) => s.entitlements);
-  const activateLicense = useNoteStore((s) => s.activateLicense);
-  const deactivateLicense = useNoteStore((s) => s.deactivateLicense);
-
-  const [licenseInput, setLicenseInput] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
-
-  const isPro = entitlements?.tier === "pro";
-
-  const onActivate = async () => {
-    if (!licenseInput.trim() || submitting) return;
-    setSubmitting(true);
-    const ok = await activateLicense(licenseInput);
-    setSubmitting(false);
-    if (ok) setLicenseInput("");
-  };
 
   return (
     <div
@@ -53,7 +27,7 @@ export function SettingsModal() {
         <div className="settings-head">
           <div>
             <div className="modal-title">Preferences</div>
-            <div className="settings-sub">Appearance, typography, vault, and plan</div>
+            <div className="settings-sub">Appearance, typography, and vault</div>
           </div>
           <button className="icon-btn" onClick={() => setOpen(false)} title="Close">
             <X size={14} />
@@ -158,59 +132,6 @@ export function SettingsModal() {
                   <FolderOpen size={12} /> Switch
                 </button>
               </div>
-            </div>
-          </div>
-
-          <div className="settings-group">
-            <div className="settings-label">Plan &amp; License</div>
-            <div className="plan-card">
-              <div className="plan-card-head">
-                <span className={`plan-badge${isPro ? " pro" : ""}`}>
-                  <Sparkles size={11} />
-                  {entitlements?.label ?? "Free · Local"}
-                </span>
-                {isPro && entitlements?.licenseHint && (
-                  <span className="plan-hint">{entitlements.licenseHint}</span>
-                )}
-              </div>
-              <div className="plan-features">
-                <span><Check size={11} /> Local Markdown vault</span>
-                <span><Check size={11} /> 127-icon architecture board</span>
-                <span><Check size={11} /> Instant Rust search</span>
-                <span className={isPro ? "" : "muted-feat"}>
-                  <Check size={11} /> Cloud sync &amp; history {isPro ? "" : "(Pro)"}
-                </span>
-              </div>
-              {isPro ? (
-                <div className="plan-actions">
-                  <button
-                    className="btn small"
-                    onClick={() => void deactivateLicense()}
-                  >
-                    Remove license
-                  </button>
-                </div>
-              ) : (
-                <div className="license-row">
-                  <KeyRound size={13} className="license-icon" />
-                  <input
-                    value={licenseInput}
-                    onChange={(e) => setLicenseInput(e.target.value)}
-                    placeholder="Enter Pro license key (NT-PRO-…)"
-                    spellCheck={false}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void onActivate();
-                    }}
-                  />
-                  <button
-                    className="btn small primary"
-                    disabled={!licenseInput.trim() || submitting}
-                    onClick={() => void onActivate()}
-                  >
-                    Activate
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -1735,24 +1735,6 @@ textarea {
 .status-spacer {
   flex: 1;
 }
-.status-tier {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: 99px;
-  background: var(--hover);
-  border: 1px solid var(--border);
-  color: var(--text-soft);
-}
-.status-tier:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.status-tier.pro {
-  background: var(--accent-soft);
-  border-color: transparent;
-  color: var(--accent);
-}
 
 /* ------------------------------------------------------------------ */
 /*  Command Palette                                                    */
@@ -2026,88 +2008,6 @@ textarea {
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-.plan-card {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.plan-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.plan-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 99px;
-  background: var(--panel-2);
-  color: var(--text-soft);
-}
-.plan-badge.pro {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.plan-hint {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
-}
-.plan-features {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 10px;
-  font-size: 12px;
-  color: var(--text-soft);
-}
-.plan-features span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.plan-features .muted-feat {
-  color: var(--text-faint);
-}
-.license-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-top: 2px;
-}
-.license-icon {
-  color: var(--text-faint);
-  flex: 0 0 auto;
-}
-.license-row input {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: var(--panel);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text);
-  outline: none;
-  user-select: text;
-}
-.license-row input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.plan-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .btn {

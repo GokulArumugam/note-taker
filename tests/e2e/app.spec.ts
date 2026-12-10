@@ -391,18 +391,15 @@ test.describe("Note Taker", () => {
     expect(light.crumb).toBeGreaterThan(4.5);
   });
 
-  test("preferences modal switches typeface and validates license tier", async ({ page }) => {
+  test("preferences modal switches theme and typeface", async ({ page }) => {
     await page.keyboard.press("Meta+,");
     await expect(page.locator(".settings-modal")).toBeVisible();
     await page.locator(".segmented button", { hasText: "Mono" }).click();
     await expect(page.locator(".tiptap-wrap")).toHaveClass(/font-mono/);
-
-    await page.locator(".license-row input").fill("NT-PRO-TEST2026-ABCDEF12");
-    await page.locator(".license-row .btn.primary").click();
-    await expect(page.locator(".plan-badge.pro")).toBeVisible();
-
-    await page.locator(".plan-actions .btn").click();
-    await expect(page.locator(".plan-badge")).toContainText("Free");
+    await page.locator(".segmented button", { hasText: "Light" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".settings-modal")).toHaveCount(0);
   });
 
   test("cmd+ / cmd- / cmd+0 zoom editor and canvas cleanly", async ({ page }) => {

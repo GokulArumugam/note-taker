@@ -8,8 +8,6 @@ export function StatusBar() {
   const vaultName = useNoteStore((s) => s.vaultName);
   const canvasOpen = useNoteStore((s) => s.canvasOpen);
   const focusMode = useNoteStore((s) => s.focusMode);
-  const entitlements = useNoteStore((s) => s.entitlements);
-  const setSettingsOpen = useNoteStore((s) => s.setSettingsOpen);
   const content = useDeferredValue(tab?.content ?? "");
   const words = useMemo(() => countWords(content), [content]);
 
@@ -30,15 +28,6 @@ export function StatusBar() {
       </span>
       <span className="status-item">{fmtNumber(words)} words</span>
       <span className="status-item">{readingTime(words)} read</span>
-      {entitlements && (
-        <button
-          className={`status-tier${entitlements.tier === "pro" ? " pro" : ""}`}
-          onClick={() => setSettingsOpen(true)}
-          title="Plan & Preferences  ⌘,"
-        >
-          {entitlements.tier === "pro" ? "Pro" : "Local"}
-        </button>
-      )}
     </div>
   );
 }

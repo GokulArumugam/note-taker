@@ -5,7 +5,6 @@ use tauri::{Manager, State};
 
 use crate::config::{read_config, update_config, AppConfig};
 use crate::drawing::{load_drawing_at, save_drawing_at};
-use crate::entitlements::{self, EntitlementStatus};
 use crate::error::AppResult;
 use crate::search::{SearchHit, VaultIndex, VaultStats};
 use crate::vault::{
@@ -35,28 +34,6 @@ pub async fn get_config(app: tauri::AppHandle) -> AppResult<AppConfig> {
 pub async fn set_config(app: tauri::AppHandle, patch: Value) -> AppResult<()> {
     update_config(&app, patch)?;
     Ok(())
-}
-
-#[tauri::command]
-pub async fn get_entitlements(app: tauri::AppHandle) -> AppResult<EntitlementStatus> {
-    let cfg = read_config(&app);
-    Ok(entitlements::evaluate(cfg.license_key.as_deref()))
-}
-
-#[tauri::command]
-pub async fn activate_license(
-    app: tauri::AppHandle,
-    key: String,
-) -> AppResult<EntitlementStatus> {
-    let valid = entitlements::validate_license_key(&key)?;
-    update_config(&app, json!({ "licenseKey": valid }))?;
-    Ok(entitlements::evaluate(Some(&valid)))
-}
-
-#[tauri::command]
-pub async fn deactivate_license(app: tauri::AppHandle) -> AppResult<EntitlementStatus> {
-    update_config(&app, json!({ "licenseKey": null }))?;
-    Ok(entitlements::evaluate(None))
 }
 
 #[tauri::command]
