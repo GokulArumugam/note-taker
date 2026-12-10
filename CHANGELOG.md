@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.1 — 10 Dec 2026
+
+- **Fixed broken macOS bundle signature (`is damaged / Move to Bin`):** Configured
+  `"signingIdentity": "-"` in Tauri and added post-build `codesign --force --deep --sign -`
+  plus strict `codesign --verify --deep --strict` verification on the `.app`
+  *inside* the packaged DMG so `Info.plist` and `Resources` are properly sealed.
+- **Added one-command installer ([scripts/install.sh](scripts/install.sh)):**
+  Downloads the latest GitHub Release DMG, installs to `/Applications/Note Taker.app`,
+  verifies the signature, and launches cleanly on any Apple Silicon Mac.
+
+---
+
 ## v2.1.0 — 9 Dec 2026
 
 Polish pass addressing workflow, visual craft, and media ergonomics.

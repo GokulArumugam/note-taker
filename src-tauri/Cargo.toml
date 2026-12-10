@@ -1,6 +1,6 @@
 [package]
 name = "note-taker"
-version = "2.1.0"
+version = "2.1.1"
 description = "Plain notes and architecture diagrams, side by side"
 authors = ["Gokul"]
 edition = "2021"

@@ -8,7 +8,7 @@ a 60 fps diagram board with a 127-icon architecture asset library.
 
 ### Download for macOS (Apple Silicon)
 
-[![Download Note Taker v2.1.0](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.1.0.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
+[![Download Note Taker v2.1.1](https://img.shields.io/badge/Download_for_macOS_(arm64)-Note_Taker_v2.1.1.dmg-2563EB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg)
 
 > Direct link: [NoteTaker-macOS-arm64.dmg](https://github.com/GokulArumugam/note-taker/releases/latest/download/NoteTaker-macOS-arm64.dmg) · [All Releases & SHA-256 Checksums](https://github.com/GokulArumugam/note-taker/releases)
 
@@ -77,14 +77,20 @@ language in standard fenced Markdown and include one-click copy.
 
 ## Installing from GitHub Releases
 
+### Option A — Browser DMG download
 1. Click **Download for macOS (arm64)** above to download `NoteTaker-macOS-arm64.dmg`.
-2. Open the DMG and drag **Note Taker** into Applications.
-3. Because this release is ad-hoc signed (not Apple-notarized yet), on first
-   launch right-click **Note Taker.app** → **Open**, or run:
+2. Open the DMG and drag **Note Taker** into **Applications**.
+3. Because this release is ad-hoc signed (not yet Apple Developer notarized), browsers attach macOS's `com.apple.quarantine` flag. On first install, run this once in Terminal so macOS opens it cleanly:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Note Taker.app"
+xattr -cr "/Applications/Note Taker.app" && open "/Applications/Note Taker.app"
 ```
+
+### Option B — One-command Terminal install (no quarantine dialog)
+```bash
+zsh <(curl -fsSL https://raw.githubusercontent.com/GokulArumugam/note-taker/main/scripts/install.sh)
+```
+*(Works with `gh` auth on private repos too: clone or run `./scripts/install.sh`.)*
 
 Requires macOS 11+ on Apple Silicon (arm64).
 
