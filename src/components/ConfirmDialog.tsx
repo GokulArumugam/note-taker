@@ -1,11 +1,12 @@
 import { Trash2 } from "lucide-react";
 import { useNoteStore } from "../lib/store";
+import { isNote, titleOf } from "../lib/format";
 
 export function ConfirmDialog() {
   const target = useNoteStore((s) => s.confirmDelete);
   const requestDelete = useNoteStore((s) => s.requestDelete);
   const deleteEntry = useNoteStore((s) => s.deleteEntry);
-  const isDirHint = target?.endsWith("/") ? "folder" : "note";
+  const isDirHint = target && !isNote(target) ? "folder" : "note";
 
   if (!target) return null;
 
@@ -20,7 +21,7 @@ export function ConfirmDialog() {
         <div className="modal-title">Move this {isDirHint} to the trash?</div>
         <div className="modal-text">
           <span style={{ color: "var(--text)", fontWeight: 500 }}>
-            {target.split("/").pop()?.replace(/\.md$/, "")}
+            {titleOf(target)}
           </span>
           <br />
           Note Taker keeps a timestamped copy inside the vault&apos;s hidden trash folder,

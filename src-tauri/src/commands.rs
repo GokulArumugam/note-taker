@@ -1,16 +1,19 @@
 use serde_json::{json, Value};
 use std::fs;
+use std::path::Path;
 use std::process::Command;
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, State};
 
-use crate::config::{read_config, update_config, AppConfig};
+use crate::config::{read_config, update_config, ConfigView};
 use crate::drawing::{load_drawing_at, save_drawing_at};
 use crate::error::AppResult;
+use crate::folder::{open_folder, VaultInfo};
+use crate::notes::{changed_notes, load_note, save_note, ChangedNote, KnownNote, NoteFile, SaveResult};
 use crate::search::{SearchHit, VaultIndex, VaultStats};
 use crate::vault::{
-    build_tree, create_folder_at, create_note_at, delete_entry_at, read_image_data_url,
-    read_note_at, rename_entry_at, safe_join, save_image_at, seed_vault, vault_root,
-    write_note_at, TreeNode,
+    create_folder_at, create_note_at, delete_entry_at, describe_io, expand_home, read_image_at,
+    rename_entry_at, safe_join, save_image_at, scan_tree, seed_vault, vault_root, TreeNode,
 };
 
 pub struct AppState {
@@ -26,7 +29,7 @@ impl Default for AppState {
 }
 
 #[tauri::command]
-pub async fn get_config(app: tauri::AppHandle) -> AppResult<AppConfig> {
+pub async fn get_config(app: tauri::AppHandle) -> AppResult<ConfigView> {
     Ok(read_config(&app))
 }
 
@@ -36,38 +39,47 @@ pub async fn set_config(app: tauri::AppHandle, patch: Value) -> AppResult<()> {
     Ok(())
 }
 
+/// Ask for a folder. Nothing changes until `open_vault` accepts it.
 #[tauri::command]
-pub async fn pick_vault(
+pub async fn pick_folder(
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    start: Option<String>,
 ) -> AppResult<Option<String>> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let picked = rfd::AsyncFileDialog::new()
-        .set_title("Choose a folder to use as a Note Taker vault")
-        .set_directory(home)
-        .pick_folder()
-        .await;
-    match picked {
-        Some(folder) => {
-            let path = folder.path().to_string_lossy().to_string();
-            if let Ok(root) = vault_root(&path) {
-                state.index.invalidate(&root);
-            }
-            update_config(
-                &app,
-                json!({ "vault": path, "lastTabs": [], "lastActive": null }),
-            )?;
-            Ok(Some(path))
-        }
-        None => Ok(None),
+    let start = start
+        .and_then(|s| expand_home(&s).parent().map(|p| p.to_path_buf()))
+        .filter(|p| p.is_dir())
+        .or_else(|| app.path().home_dir().ok());
+    let mut dialog = rfd::AsyncFileDialog::new()
+        .set_title("Open a folder of notes")
+        .set_can_create_directories(true);
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
     }
+    let picked = dialog.pick_folder().await;
+    Ok(picked.map(|folder| folder.path().to_string_lossy().to_string()))
 }
 
 #[tauri::command]
-pub async fn default_vault(
+pub async fn open_vault(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-) -> AppResult<String> {
+    path: String,
+) -> AppResult<VaultInfo> {
+    let info = open_folder(&path, app.path().home_dir().ok().as_deref())?;
+    state.index.mark_stale(Path::new(&info.path));
+    let current = read_config(&app).config.vault;
+    let patch = if current.as_deref() == Some(info.path.as_str()) {
+        json!({ "vault": info.path })
+    } else {
+        json!({ "vault": info.path, "lastTabs": [], "lastActive": null })
+    };
+    update_config(&app, patch)?;
+    Ok(info)
+}
+
+/// Path of the starter vault, created and seeded on first use.
+#[tauri::command]
+pub async fn default_vault(app: tauri::AppHandle) -> AppResult<String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let dir = home.join("Note Taker Notes");
     if !dir.exists() {
@@ -76,13 +88,10 @@ pub async fn default_vault(
             let _ = fs::rename(&old, &dir);
         }
     }
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| describe_io(&e, "The starter folder"))?;
     let root = vault_root(&dir.to_string_lossy())?;
     seed_vault(&root)?;
-    state.index.invalidate(&root);
-    let value = root.to_string_lossy().to_string();
-    update_config(&app, json!({ "vault": value }))?;
-    Ok(value)
+    Ok(root.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -91,15 +100,22 @@ pub async fn list_tree(
     state: State<'_, AppState>,
 ) -> AppResult<Vec<TreeNode>> {
     let root = vault_root(&vault)?;
-    // Refresh index lazily if external edits changed the vault
-    state.index.invalidate(&root);
-    build_tree(&root, "")
+    // Files may have changed outside the app; the next lookup re-reads only those
+    state.index.mark_stale(&root);
+    Ok(scan_tree(&root)?.tree)
 }
 
 #[tauri::command]
-pub async fn read_note(vault: String, path: String) -> AppResult<String> {
+pub async fn read_note(vault: String, path: String) -> AppResult<NoteFile> {
     let root = vault_root(&vault)?;
-    read_note_at(&root, &path)
+    load_note(&root, &path)
+}
+
+/// Which open notes were edited or removed by another app since we read them.
+#[tauri::command]
+pub async fn check_notes(vault: String, notes: Vec<KnownNote>) -> AppResult<Vec<ChangedNote>> {
+    let root = vault_root(&vault)?;
+    Ok(changed_notes(&root, notes))
 }
 
 #[tauri::command]
@@ -107,12 +123,16 @@ pub async fn write_note(
     vault: String,
     path: String,
     content: String,
+    base: Option<String>,
     state: State<'_, AppState>,
-) -> AppResult<()> {
+) -> AppResult<SaveResult> {
     let root = vault_root(&vault)?;
-    write_note_at(&root, &path, &content)?;
+    let result = save_note(&root, &path, &content, base.as_deref())?;
     state.index.upsert(&root, &path, &content);
-    Ok(())
+    if result.conflict_copy.is_some() {
+        state.index.mark_stale(&root);
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -190,20 +210,47 @@ pub async fn vault_stats(
     state.index.stats(&root)
 }
 
-#[tauri::command]
-pub async fn save_image(vault: String, bytes: Vec<u8>, ext: String) -> AppResult<String> {
-    let root = vault_root(&vault)?;
-    save_image_at(&root, &bytes, &ext)
+/// Bytes sent as the raw IPC body. Tauri falls back to a JSON number array
+/// when its custom protocol is unavailable, so accept both.
+fn body_bytes(request: &Request<'_>) -> AppResult<Vec<u8>> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(value) => {
+            serde_json::from_value(value.clone()).map_err(|_| "Expected binary data".into())
+        }
+    }
+}
+
+/// Text arguments travel percent-encoded in headers beside a raw body.
+fn header_text(request: &Request<'_>, name: &str) -> AppResult<String> {
+    let raw = request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("Missing {name}"))?;
+    percent_encoding::percent_decode_str(raw)
+        .decode_utf8()
+        .map(|s| s.into_owned())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn read_image(vault: String, path: String) -> AppResult<String> {
-    let root = vault_root(&vault)?;
-    read_image_data_url(&root, &path)
+pub async fn save_image(request: Request<'_>) -> AppResult<String> {
+    let root = vault_root(&header_text(&request, "x-vault")?)?;
+    let ext = header_text(&request, "x-ext")?;
+    save_image_at(&root, &body_bytes(&request)?, &ext)
 }
 
 #[tauri::command]
-pub async fn save_png(suggested_name: String, bytes: Vec<u8>) -> AppResult<Option<String>> {
+pub async fn read_image(vault: String, note: String, path: String) -> AppResult<Response> {
+    let root = vault_root(&vault)?;
+    read_image_at(&root, &note, &path).map(Response::new)
+}
+
+#[tauri::command]
+pub async fn save_png(request: Request<'_>) -> AppResult<Option<String>> {
+    let suggested_name = header_text(&request, "x-name")?;
+    let bytes = body_bytes(&request)?;
     let name = if suggested_name.to_lowercase().ends_with(".png") {
         suggested_name
     } else {

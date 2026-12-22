@@ -148,6 +148,8 @@ export class CanvasEngine {
   private dirty = true;
   private raf = 0;
   private lastFrame = 0;
+  /** True while consecutive frames are being produced. */
+  private animating = false;
 
   private spaceHeld = false;
   private pointers = new Map<number, { x: number; y: number }>();
@@ -183,8 +185,7 @@ export class CanvasEngine {
     this.resize();
     this.bind();
 
-    this.lastFrame = performance.now();
-    this.raf = requestAnimationFrame(this.loop);
+    this.invalidate();
     this.emitHistory();
   }
 
@@ -312,16 +313,25 @@ export class CanvasEngine {
   /* ------------------------------ animation loop ------------------------------ */
 
   private loop = (now: number) => {
+    this.raf = 0;
     if (this.destroyed) return;
-    const dt = Math.min(48, now - this.lastFrame);
+    // The first frame after idling has no meaningful delta.
+    const dt = this.animating ? Math.min(48, now - this.lastFrame) : 16;
     this.lastFrame = now;
     if (this.animate(dt)) this.dirty = true;
     if (this.dirty) {
       this.draw();
       this.dirty = false;
     }
-    this.raf = requestAnimationFrame(this.loop);
+    this.animating = !!(this.zoomTarget || this.panVel.x || this.panVel.y);
+    if (this.animating) this.requestFrame();
   };
+
+  /** Frames run only on demand, so an idle board uses no CPU. */
+  private requestFrame() {
+    if (this.raf || this.destroyed) return;
+    this.raf = requestAnimationFrame(this.loop);
+  }
 
   private animate(dtMs: number): boolean {
     let changed = false;
@@ -359,6 +369,7 @@ export class CanvasEngine {
 
   private invalidate() {
     this.dirty = true;
+    this.requestFrame();
   }
 
   /* ------------------------------ drawing ------------------------------ */
@@ -1189,6 +1200,7 @@ export class CanvasEngine {
       const wy = (p.y - this.camera.y) / this.camera.zoom;
       this.zoomTarget = { zoom: z, sx: p.x, sy: p.y, wx, wy };
       this.panVel = { x: 0, y: 0 };
+      this.requestFrame();
     } else {
       this.camera.x -= e.deltaX;
       this.camera.y -= e.deltaY;
@@ -1400,15 +1412,14 @@ export class CanvasEngine {
     if (!path) return;
     window.clearTimeout(this.persistTimer);
     this.persistTimer = window.setTimeout(() => {
-      if (this.docPath === path) this.cb.onChange(path, this.getDoc());
+      if (this.docPath === path) this.flushPersist();
     }, delay);
   }
 
   /** Commit element edits synchronously so a quit or note switch can never lose the last stroke. */
   private persistNow() {
     this.touched = true;
-    window.clearTimeout(this.persistTimer);
-    if (this.docPath) this.cb.onChange(this.docPath, this.getDoc());
+    this.flushPersist();
   }
 
   private updateCursor() {
@@ -1595,6 +1606,7 @@ export class CanvasEngine {
         wx: 0,
         wy: 0,
       };
+      this.requestFrame();
       return;
     }
     const pad = 80;
@@ -1607,6 +1619,7 @@ export class CanvasEngine {
     const cy = b.y + b.h / 2;
     this.zoomTarget = { zoom, sx: this.width / 2, sy: this.height / 2, wx: cx, wy: cy };
     this.schedulePersist(1100);
+    this.requestFrame();
   }
 
   setZoom(zoom: number) {

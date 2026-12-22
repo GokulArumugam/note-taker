@@ -13,11 +13,35 @@ export interface Tab {
   title: string;
   content: string;
   savedContent: string;
+  /** Fingerprint of the file the editor started from. */
+  version: string;
+  /** Bumped when the content is replaced from disk, so the editor reloads. */
+  rev: number;
   dirty: boolean;
   drawing: DrawingDoc | null;
   drawingLoaded: boolean;
   drawingDirty: boolean;
   scrollTop: number;
+}
+
+/** A validated folder, ready to show. */
+export interface VaultInfo {
+  path: string;
+  name: string;
+  tree: TreeNode[];
+  notes: number;
+  otherFiles: number;
+  writable: boolean;
+}
+
+export interface NoteFile {
+  content: string;
+  version: string;
+}
+
+export interface SaveResult {
+  version: string;
+  conflictCopy: string | null;
 }
 
 export type SavePhase = "idle" | "saving" | "saved" | "error";
@@ -33,6 +57,8 @@ export interface AppConfig {
   vault: string | null;
   theme: Theme;
   recentVaults: string[];
+  /** Last vault, when it cannot be found right now. */
+  missingVault?: string | null;
   lastTabs?: string[];
   lastActive?: string | null;
   editorFontSize?: number;

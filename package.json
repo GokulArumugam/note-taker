@@ -1,7 +1,7 @@
 {
   "name": "note-taker",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,13 +24,16 @@
     "@tiptap/extension-code-block-lowlight": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-link": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
     "@tiptap/extension-placeholder": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "clsx": "^2.1.1",
+    "highlight.js": "^11.13.0",
     "lowlight": "^3.3.0",
     "lucide-react": "^0.487.0",
+    "markdown-it": "^14.3.3",
     "perfect-freehand": "^1.2.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -40,6 +43,7 @@
   "devDependencies": {
     "@playwright/test": "^1.51.1",
     "@tauri-apps/cli": "^2.4.1",
+    "@types/markdown-it": "^14.2.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.1",
     "@vitejs/plugin-react": "^4.3.4",

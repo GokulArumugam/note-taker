@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronsUpDown,
   FilePlus2,
+  Folder,
+  FolderOpen,
   FolderPlus,
   FolderSearch,
   Moon,
@@ -15,7 +17,8 @@ import { useNoteStore } from "../lib/store";
 import type { TreeNode } from "../lib/types";
 import { Logo } from "./Logo";
 import { FileTree } from "./FileTree";
-import { api } from "../lib/api";
+import { ContextMenu, type MenuAction } from "./ContextMenu";
+import { dirOf, shortPath } from "../lib/format";
 
 function collectDirs(nodes: TreeNode[], out: string[] = []): string[] {
   for (const n of nodes) {
@@ -40,6 +43,10 @@ export function Sidebar() {
   const toggleTheme = useNoteStore((s) => s.toggleTheme);
   const toggleSidebar = useNoteStore((s) => s.toggleSidebar);
   const changeVault = useNoteStore((s) => s.changeVault);
+  const openVault = useNoteStore((s) => s.openVault);
+  const reveal = useNoteStore((s) => s.reveal);
+  const recentVaults = useNoteStore((s) => s.recentVaults);
+  const [vaultMenu, setVaultMenu] = useState<{ x: number; y: number } | null>(null);
   const createNote = useNoteStore((s) => s.createNote);
   const createFolder = useNoteStore((s) => s.createFolder);
   const setSettingsOpen = useNoteStore((s) => s.setSettingsOpen);
@@ -138,7 +145,15 @@ export function Sidebar() {
               <PanelLeftClose size={14} />
             </button>
           </div>
-          <button className="vault-row" onClick={() => void changeVault()} title="Switch vault">
+          <button
+            className="vault-row"
+            title={vault ? shortPath(vault) : "Open a folder"}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setVaultMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
             <FolderSearch size={13.5} className="vault-icon" />
             <span className="vault-name">{vaultName}</span>
             <ChevronsUpDown size={12} className="vault-chevron" />
@@ -215,7 +230,7 @@ export function Sidebar() {
           <button
             className="icon-btn"
             title="Reveal vault in Finder"
-            onClick={() => void api.reveal(vault ?? "", "")}
+            onClick={() => void reveal("")}
           >
             <FolderSearch size={13.5} />
           </button>
@@ -230,6 +245,38 @@ export function Sidebar() {
           <span className="stat-hint">{stats.notes} notes</span>
         </div>
       </div>
+      {vaultMenu && (
+        <ContextMenu
+          x={vaultMenu.x}
+          y={vaultMenu.y}
+          onClose={() => setVaultMenu(null)}
+          items={[
+            ...recentVaults
+              .filter((path) => path !== vault)
+              .map(
+                (path): MenuAction => ({
+                  label: path.split("/").pop() || path,
+                  icon: Folder,
+                  shortcut: shortPath(dirOf(path)),
+                  onClick: () => void openVault(path),
+                }),
+              ),
+            {
+              label: "Open folder…",
+              icon: FolderOpen,
+              shortcut: "⌘O",
+              separator: recentVaults.some((path) => path !== vault),
+              onClick: () => void changeVault(),
+            },
+            {
+              label: "Reveal in Finder",
+              icon: FolderSearch,
+              disabled: !vault,
+              onClick: () => void reveal(""),
+            },
+          ]}
+        />
+      )}
     </aside>
   );
 }

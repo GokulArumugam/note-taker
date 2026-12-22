@@ -517,4 +517,59 @@ test.describe("Note Taker", () => {
     });
     expect(md).toContain(".notetaker/assets/");
   });
+
+  test("idle board schedules no animation frames", async ({ page }) => {
+    await page.evaluate(() => (window as any).__cairn.getState().openNote("Data Platform Sketch.md"));
+    await page.waitForTimeout(1200);
+    const idle = await page.evaluate(async () => {
+      const original = window.requestAnimationFrame;
+      let calls = 0;
+      window.requestAnimationFrame = (cb) => {
+        calls++;
+        return original(cb);
+      };
+      await new Promise((r) => setTimeout(r, 600));
+      window.requestAnimationFrame = original;
+      return calls;
+    });
+    expect(idle).toBeLessThan(4);
+
+    // Animated zoom still wakes the loop up and settles.
+    const zoom = await page.evaluate(async () => {
+      const engine = (window as any).__canvasEngine;
+      engine.setZoom(3);
+      engine.zoomToFit();
+      await new Promise((r) => setTimeout(r, 1200));
+      return { zoom: engine.camera.zoom, settled: engine.zoomTarget === null };
+    });
+    expect(zoom.settled).toBe(true);
+    expect(zoom.zoom).toBeLessThan(3);
+  });
+
+  test("renaming right after typing keeps the unsaved text", async ({ page }) => {
+    await newNote(page, "Before Rename");
+    await page.keyboard.type("typed just before renaming");
+    await page.evaluate(() =>
+      (window as any).__cairn.getState().renameEntry("Before Rename.md", "After Rename"),
+    );
+    await expect(page.locator(".tiptap-surface")).toContainText("typed just before renaming");
+    const tab = (await state(page)).tabs.find((t: any) => t.path === "After Rename.md");
+    expect(tab.savedContent).toContain("typed just before renaming");
+  });
+
+  test("settings changed together are all persisted", async ({ page }) => {
+    await page.evaluate(() => {
+      const s = (window as any).__cairn.getState();
+      s.setSplit(0.6);
+      s.setEditorFontSize(19);
+      s.openNote("Data Platform Sketch.md");
+    });
+    await page.waitForTimeout(900);
+    await page.reload();
+    await page.waitForSelector(".tiptap-surface");
+    const after = await state(page);
+    expect(after.split).toBeCloseTo(0.6);
+    expect(after.editorFontSize).toBe(19);
+    expect(after.activePath).toBe("Data Platform Sketch.md");
+  });
 });

@@ -57,6 +57,15 @@ pub fn move_drawing(root: &Path, old_rel: &str, new_rel: &str) {
     let _ = fs::rename(old, new);
 }
 
-pub fn remove_drawing(root: &Path, note_rel: &str) {
-    let _ = fs::remove_file(drawing_path(root, note_rel));
+/// Keep a trashed note's drawing in `trash-drawings/<trash entry>/` so moving
+/// both files back restores the note completely.
+pub fn trash_drawing(root: &Path, note_rel: &str, trash_name: &str) {
+    let src = drawing_path(root, note_rel);
+    let Some(file) = src.file_name().filter(|_| src.exists()) else {
+        return;
+    };
+    let dir = root.join(".notetaker").join("trash-drawings").join(trash_name);
+    if fs::create_dir_all(&dir).is_ok() {
+        let _ = fs::rename(&src, dir.join(file));
+    }
 }

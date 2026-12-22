@@ -47,6 +47,11 @@ export default function App() {
         state.setSettingsOpen(!state.settingsOpen);
         return;
       }
+      if (mod && key === "o") {
+        e.preventDefault();
+        void state.changeVault();
+        return;
+      }
       if (mod && key === "n") {
         e.preventDefault();
         if (e.shiftKey) void state.createFolder();
@@ -157,10 +162,13 @@ export default function App() {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();
     };
+    const onFocus = () => void useNoteStore.getState().syncFromDisk();
     window.addEventListener("blur", flush);
+    window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("blur", flush);
+      window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
@@ -169,6 +177,7 @@ export default function App() {
     if (!isTauri) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    let warned = false;
     void (async () => {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -176,7 +185,16 @@ export default function App() {
         const fn = await win.onCloseRequested(async (event) => {
           event.preventDefault();
           window.dispatchEvent(new Event("notetaker:flush-editor"));
-          await useNoteStore.getState().flushAll();
+          const store = useNoteStore.getState();
+          await store.flushAll();
+          const unsaved = useNoteStore
+            .getState()
+            .tabs.some((t) => t.dirty || t.drawingDirty);
+          if (unsaved && !warned) {
+            warned = true;
+            store.pushToast("Some changes could not be saved. Quit again to discard them.", "warn");
+            return;
+          }
           await win.destroy();
         });
         if (cancelled) fn();
@@ -189,6 +207,14 @@ export default function App() {
       cancelled = true;
       unlisten?.();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    const unlisten = import("@tauri-apps/api/event").then(({ listen }) =>
+      listen("menu:open-folder", () => void useNoteStore.getState().changeVault()),
+    );
+    return () => void unlisten.then((stop) => stop());
   }, []);
 
   if (!booted) {
@@ -205,15 +231,12 @@ export default function App() {
       <div className="boot">
         <AlertTriangle size={26} style={{ color: "var(--amber)" }} />
         <div className="boot-text" style={{ maxWidth: 420, textAlign: "center" }}>
-          Could not open the vault
+          Could not start Note Taker
           <div style={{ marginTop: 8, color: "var(--text-faint)", lineHeight: 1.6 }}>{bootError}</div>
         </div>
         <div className="empty-actions">
           <button className="btn primary" onClick={() => void boot()}>
             <RotateCcw size={13} /> Retry
-          </button>
-          <button className="btn" onClick={() => void useNoteStore.getState().changeVault()}>
-            Choose a folder
           </button>
         </div>
       </div>
@@ -233,11 +256,11 @@ export default function App() {
       <main className="main">
         <TabBar />
         <div className="workspace">
-          {activePath ? <Editor /> : <EmptyState mode={vault ? "no-tabs" : "no-vault"} />}
+          {activePath ? <Editor key={vault} /> : <EmptyState mode={vault ? "no-tabs" : "no-vault"} />}
           {showCanvas && (
             <>
               <SplitDivider />
-              <CanvasPane widthPct={split * 100} />
+              <CanvasPane key={vault} widthPct={split * 100} />
             </>
           )}
         </div>

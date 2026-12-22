@@ -1,5 +1,51 @@
 # Changelog
 
+## v2.3.0 — 22 Dec 2026
+
+### Distribution
+- **Universal build:** one DMG for Apple Silicon and Intel Macs.
+- **Developer ID signing and notarization** in `scripts/build.sh`, used
+  automatically when a certificate and notary profile are available.
+  `scripts/release.sh` refuses to publish a DMG that is not notarized.
+
+### Opening folders
+- The folder name in the sidebar opens a menu with **recent folders**, and
+  `⌘O` / File → Open Folder… opens any other folder.
+- A folder is checked before switching. If it is missing, blocked by macOS, or
+  far too broad (such as the whole home folder), the reason is shown and the
+  current folder stays open.
+- If the last folder is missing at startup, the app says so and offers recent
+  folders instead of silently creating a new one.
+- `.markdown` and `.mdown` files are recognised, as are image links relative to
+  the note.
+
+### Fixed
+- **Viewing a note written by another app could rewrite it** and destroy tables,
+  front matter, checkboxes and HTML. Blocks you do not edit are now saved exactly
+  as they were; tables, front matter and HTML are shown as editable source.
+- Changes made by other apps are picked up when the window gets focus. If both
+  sides changed, the other version is kept as a “(conflict copy)”.
+- `⌘Z` after switching notes could bring back text from the previous note.
+- One unreadable subfolder no longer breaks search for the whole folder.
+- Renaming only the capitalisation of a note works.
+- Saving keeps file permissions and respects read-only files.
+- `⌘Q` could drop the last moment of typing; it now saves before quitting.
+- Renaming a note right after typing could lose the newest text.
+- Settings changed within the same moment could overwrite each other.
+- Deleting a note permanently erased its drawing. It is now kept in
+  `.notetaker/trash-drawings/`.
+- A tab whose save failed could be closed, discarding the text.
+- Scala code blocks were not highlighted.
+
+### Performance
+- The board draws only when something changes, instead of 60 times a second.
+- Creating, renaming or deleting a note re-reads only changed files, not the
+  whole vault.
+- Search builds previews only for the results it shows.
+- Images move between the interface and Rust as raw bytes, not JSON or base64.
+
+---
+
 ## v2.2.0 — 10 Dec 2026
 
 - **100% free & open-source:** Removed all subscription, plan, and license-key

@@ -14,7 +14,6 @@ import {
 import { useNoteStore } from "../lib/store";
 import { titleOf } from "../lib/format";
 import { ContextMenu, type MenuAction } from "./ContextMenu";
-import { api } from "../lib/api";
 
 export function TabBar() {
   const tabs = useNoteStore((s) => s.tabs);
@@ -82,8 +81,8 @@ export function TabBar() {
                 <TabRename
                   initial={titleOf(tab.path)}
                   onDone={(value, cancelled) => {
-                    if (cancelled) setRenaming(null);
-                    else void renameEntry(tab.path, value);
+                    setRenaming(null);
+                    if (!cancelled) void renameEntry(tab.path, value);
                   }}
                 />
               ) : (
@@ -144,7 +143,7 @@ export function TabBar() {
               label: "Reveal in Finder",
               icon: ExternalLink,
               separator: true,
-              onClick: () => void api.reveal(useNoteStore.getState().vault ?? "", menu.path),
+              onClick: () => void useNoteStore.getState().reveal(menu.path),
             },
             {
               label: "Move to trash",

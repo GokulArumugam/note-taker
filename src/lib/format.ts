@@ -1,3 +1,5 @@
+const NOTE_EXT = /\.(md|markdown|mdown)$/i;
+
 export function countWords(text: string): number {
   const clean = text
     .replace(/```[\s\S]*?```/g, " ")
@@ -16,7 +18,16 @@ export function fmtNumber(n: number): string {
 }
 
 export function titleOf(path: string): string {
-  return path.split("/").pop()!.replace(/\.md$/, "");
+  return path.split("/").pop()!.replace(NOTE_EXT, "");
+}
+
+export function isNote(name: string): boolean {
+  return NOTE_EXT.test(name);
+}
+
+/** Folder shown the way people write it: `~/notes/job-hunt`. */
+export function shortPath(path: string): string {
+  return path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
 }
 
 export function dirOf(path: string): string {

@@ -148,9 +148,12 @@ export function CanvasPane({ widthPct }: { widthPct: number }) {
       else if (detail.action === "out") engine.zoomBy(1 / 1.2);
       else engine.setZoom(1);
     };
+    const onFlush = () => engine.flushPersist();
     window.addEventListener("notetaker:canvas-zoom", onCanvasZoom);
+    window.addEventListener("notetaker:flush-editor", onFlush);
     return () => {
       window.removeEventListener("notetaker:canvas-zoom", onCanvasZoom);
+      window.removeEventListener("notetaker:flush-editor", onFlush);
       if (textEditRef.current) {
         engine.commitText(textEditRef.current.id, textValueRef.current);
       }

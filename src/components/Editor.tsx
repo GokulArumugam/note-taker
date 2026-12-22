@@ -12,7 +12,9 @@ import StarterKit from "@tiptap/starter-kit";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Markdown } from "tiptap-markdown";
+import scala from "highlight.js/lib/languages/scala";
 import { common, createLowlight } from "lowlight";
 import {
   Bold,
@@ -37,11 +39,12 @@ import {
   X,
 } from "lucide-react";
 import { registerEditorSerializer, useNoteStore } from "../lib/store";
-import { titleOf } from "../lib/format";
+import { dirOf, titleOf } from "../lib/format";
 import { api } from "../lib/api";
+import { NoteDocument, RawBlock } from "../lib/markdownDoc";
 import { ContextMenu } from "./ContextMenu";
 
-const lowlight = createLowlight(common);
+const lowlight = createLowlight({ ...common, scala });
 
 const LANGUAGES = [
   "plaintext",
@@ -107,6 +110,20 @@ function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
   );
 }
 
+/** Checklists keep their compact form instead of gaining blank lines on save. */
+const TightTaskList = TaskList.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      tight: {
+        default: true,
+        parseHTML: (el) => !el.querySelector("p"),
+        renderHTML: () => ({}),
+      },
+    };
+  },
+});
+
 const CodeBlockWithView = CodeBlockLowlight.extend({
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
@@ -120,10 +137,14 @@ function NoteImageView({ node, selected, updateAttributes }: NodeViewProps) {
   const alt = (node.attrs.alt as string) || "image";
   const customWidth = node.attrs.width as number | null | undefined;
   const vault = useNoteStore((s) => s.vault);
+  // Links are relative to the note's folder, so the cache is per folder.
+  const notePath = useRef(useNoteStore.getState().activePath ?? "").current;
+  const cacheKey = `${vault ?? ""}::${dirOf(notePath)}::${rawSrc}`;
+  const [failed, setFailed] = useState(false);
   const [resolved, setResolved] = useState<string>(() => {
     if (!rawSrc) return "";
     if (/^(data:|https?:|blob:)/i.test(rawSrc)) return rawSrc;
-    return imageUrlCache.get(`${vault ?? ""}::${rawSrc}`) ?? "";
+    return imageUrlCache.get(cacheKey) ?? "";
   });
   const [resizingWidth, setResizingWidth] = useState<number | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -137,7 +158,6 @@ function NoteImageView({ node, selected, updateAttributes }: NodeViewProps) {
       setResolved(rawSrc);
       return;
     }
-    const cacheKey = `${vault ?? ""}::${rawSrc}`;
     const cached = imageUrlCache.get(cacheKey);
     if (cached) {
       setResolved(cached);
@@ -146,18 +166,18 @@ function NoteImageView({ node, selected, updateAttributes }: NodeViewProps) {
     if (!vault) return;
     let cancelled = false;
     void api
-      .readImage(vault, rawSrc)
-      .then((dataUrl) => {
-        imageUrlCache.set(cacheKey, dataUrl);
-        if (!cancelled) setResolved(dataUrl);
+      .readImage(vault, notePath, rawSrc)
+      .then((url) => {
+        imageUrlCache.set(cacheKey, url);
+        if (!cancelled) setResolved(url);
       })
       .catch(() => {
-        if (!cancelled) setResolved("");
+        if (!cancelled) setFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [rawSrc, vault]);
+  }, [rawSrc, vault, notePath, cacheKey]);
 
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -193,7 +213,9 @@ function NoteImageView({ node, selected, updateAttributes }: NodeViewProps) {
         {resolved ? (
           <img ref={imgRef} src={resolved} alt={alt} draggable={false} />
         ) : (
-          <div className="note-image-placeholder">Loading image…</div>
+          <div className="note-image-placeholder">
+            {failed ? `Image not found: ${rawSrc}` : "Loading image…"}
+          </div>
         )}
         <button
           type="button"
@@ -238,14 +260,6 @@ function safeUrl(raw: string): string | null {
   return url;
 }
 
-function getMarkdownFrom(ed: NonNullable<ReturnType<typeof useEditor>>): string {
-  return (
-    ed.storage as unknown as {
-      markdown: { getMarkdown: () => string };
-    }
-  ).markdown.getMarkdown();
-}
-
 function extFromMime(mime: string, name?: string): string {
   if (name && /\.(png|jpe?g|webp|gif|svg)$/i.test(name)) {
     return name.split(".").pop()!.toLowerCase();
@@ -285,7 +299,9 @@ export function Editor() {
     [activePath],
   );
 
-  const initial = useNoteStore.getState().tabs.find((t) => t.path === activePath);
+  const rev = useNoteStore((s) => s.tabs.find((t) => t.path === s.activePath)?.rev ?? 0);
+  const revRef = useRef(0);
+  const docRef = useRef<NoteDocument | null>(null);
 
   const insertImageFile = async (
     ed: NonNullable<ReturnType<typeof useEditor>>,
@@ -314,7 +330,7 @@ export function Editor() {
     extensions: [
       StarterKit.configure({
         codeBlock: false,
-        heading: { levels: [1, 2, 3] },
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: {
           openOnClick: false,
           autolink: true,
@@ -331,6 +347,9 @@ export function Editor() {
         enableTabIndentation: true,
         tabSize: 2,
       }),
+      RawBlock,
+      TightTaskList,
+      TaskItem.configure({ nested: true }),
       NoteImage.configure({
         allowBase64: true,
         inline: false,
@@ -344,7 +363,7 @@ export function Editor() {
         transformPastedText: true,
       }),
     ],
-    content: initial?.content ?? "",
+    content: "",
     editorProps: {
       attributes: {
         class: "tiptap-surface",
@@ -381,7 +400,7 @@ export function Editor() {
         return true;
       },
     },
-    onUpdate: ({ editor: ed }) => {
+    onUpdate: () => {
       if (suppressRef.current) return;
       const path = pathRef.current;
       if (!path) return;
@@ -390,8 +409,8 @@ export function Editor() {
       syncTimerRef.current = window.setTimeout(() => {
         if (pathRef.current !== path) return;
         try {
-          const md = getMarkdownFrom(ed);
-          useNoteStore.getState().updateContent(path, md);
+          const md = docRef.current?.toMarkdown();
+          if (md !== undefined) useNoteStore.getState().updateContent(path, md);
         } catch {
           /* ignore serialization hiccup while editing */
         }
@@ -420,13 +439,12 @@ export function Editor() {
 
   const flushEditor = () => {
     window.clearTimeout(syncTimerRef.current);
-    const ed = editor;
     const path = pathRef.current;
-    if (!ed || !path) return;
+    if (!editor || !path) return;
     try {
-      const md = getMarkdownFrom(ed);
+      const md = docRef.current?.toMarkdown();
       const current = useNoteStore.getState().tabs.find((t) => t.path === path);
-      if (current && current.content !== md) {
+      if (md !== undefined && current && current.content !== md) {
         useNoteStore.getState().updateContent(path, md);
       }
     } catch {
@@ -438,9 +456,9 @@ export function Editor() {
     if (!editor) return;
     registerEditorSerializer(() => {
       const path = pathRef.current;
-      if (!path) return null;
+      if (!path || !docRef.current) return null;
       try {
-        return { path, markdown: getMarkdownFrom(editor) };
+        return { path, markdown: docRef.current.toMarkdown() };
       } catch {
         return null;
       }
@@ -457,13 +475,17 @@ export function Editor() {
       cachedVault = vault;
     }
     if (!editor) return;
-    if (pathRef.current === activePath) return;
-    if (pathRef.current) flushEditor();
+    const reloaded = pathRef.current === activePath;
+    if (reloaded && revRef.current === rev) return;
+    if (reloaded) window.clearTimeout(syncTimerRef.current);
+    else if (pathRef.current) flushEditor();
     pathRef.current = activePath;
+    revRef.current = rev;
+    docRef.current = null;
     if (!activePath) return;
     const tab = useNoteStore.getState().tabs.find((t) => t.path === activePath);
     suppressRef.current = true;
-    editor.commands.setContent(tab?.content ?? "", { emitUpdate: false });
+    docRef.current = NoteDocument.load(editor, tab?.content ?? "");
     suppressRef.current = false;
     const top = scrollMemory.get(activePath) ?? 0;
     requestAnimationFrame(() => {
@@ -476,7 +498,7 @@ export function Editor() {
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePath, editor]);
+  }, [activePath, editor, rev]);
 
   useEffect(() => {
     return () => {
@@ -821,7 +843,7 @@ export function Editor() {
             {
               label: "Reveal in Finder",
               icon: ExternalLink,
-              onClick: () => void api.reveal(useNoteStore.getState().vault ?? "", activePath),
+              onClick: () => void useNoteStore.getState().reveal(activePath),
             },
             {
               label: "Quick open",

@@ -12,11 +12,10 @@ import {
   ExternalLink,
 } from "lucide-react";
 import type { TreeNode } from "../lib/types";
-import { useCairn } from "../lib/store";
+import { useNoteStore } from "../lib/store";
 import { dirOf, titleOf } from "../lib/format";
 import { fuzzyScore } from "../lib/fuzzy";
 import { ContextMenu, type MenuAction } from "./ContextMenu";
-import { api } from "../lib/api";
 
 interface Props {
   nodes: TreeNode[];
@@ -44,15 +43,15 @@ function filterNodes(nodes: TreeNode[], filter: string): TreeNode[] {
 }
 
 export function FileTree({ nodes, depth = 0, filter, expanded, toggleFolder, forceOpen }: Props) {
-  const activePath = useCairn((s) => s.activePath);
-  const tabs = useCairn((s) => s.tabs);
-  const renaming = useCairn((s) => s.renaming);
-  const openNote = useCairn((s) => s.openNote);
-  const createNote = useCairn((s) => s.createNote);
-  const createFolder = useCairn((s) => s.createFolder);
-  const setRenaming = useCairn((s) => s.setRenaming);
-  const renameEntry = useCairn((s) => s.renameEntry);
-  const requestDelete = useCairn((s) => s.requestDelete);
+  const activePath = useNoteStore((s) => s.activePath);
+  const tabs = useNoteStore((s) => s.tabs);
+  const renaming = useNoteStore((s) => s.renaming);
+  const openNote = useNoteStore((s) => s.openNote);
+  const createNote = useNoteStore((s) => s.createNote);
+  const createFolder = useNoteStore((s) => s.createFolder);
+  const setRenaming = useNoteStore((s) => s.setRenaming);
+  const renameEntry = useNoteStore((s) => s.renameEntry);
+  const requestDelete = useNoteStore((s) => s.requestDelete);
   const [menu, setMenu] = useState<{ x: number; y: number; node: TreeNode } | null>(null);
 
   const dirty = useMemo(
@@ -190,7 +189,7 @@ export function FileTree({ nodes, depth = 0, filter, expanded, toggleFolder, for
         {
           label: "Reveal in Finder",
           icon: ExternalLink,
-          onClick: () => void api.reveal(useCairn.getState().vault ?? "", node.path),
+          onClick: () => void useNoteStore.getState().reveal(node.path),
         },
         {
           label: "Move to trash",
@@ -211,7 +210,7 @@ export function FileTree({ nodes, depth = 0, filter, expanded, toggleFolder, for
       {
         label: "Reveal in Finder",
         icon: ExternalLink,
-        onClick: () => void api.reveal(useCairn.getState().vault ?? "", node.path),
+        onClick: () => void useNoteStore.getState().reveal(node.path),
       },
       {
         label: "Move to trash",

@@ -1,4 +1,13 @@
-import type { AppConfig, DrawingDoc, SearchHit, TreeNode } from "./types";
+import type {
+  AppConfig,
+  DrawingDoc,
+  NoteFile,
+  SaveResult,
+  SearchHit,
+  TreeNode,
+  VaultInfo,
+} from "./types";
+import { isNote, titleOf } from "./format";
 
 const hasTauri =
   typeof window !== "undefined" &&
@@ -9,6 +18,27 @@ export const isTauri = hasTauri;
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import("@tauri-apps/api/core");
   return core.invoke<T>(cmd, args);
+}
+
+/** Send bytes as a raw IPC body; text arguments go in percent-encoded headers. */
+async function invokeBytes<T>(
+  cmd: string,
+  bytes: Uint8Array,
+  args: Record<string, string>,
+): Promise<T> {
+  const core = await import("@tauri-apps/api/core");
+  const headers = Object.fromEntries(
+    Object.entries(args).map(([k, v]) => [`x-${k}`, encodeURIComponent(v)]),
+  );
+  return core.invoke<T>(cmd, bytes, { headers });
+}
+
+function imageMime(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase();
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "svg") return "image/svg+xml";
+  if (ext === "webp" || ext === "gif") return `image/${ext}`;
+  return "image/png";
 }
 
 /* ------------------------------------------------------------------ */
@@ -26,9 +56,15 @@ export const api = {
     return invoke<void>("set_config", { patch });
   },
 
-  async pickVault(): Promise<string | null> {
-    if (!hasTauri) return mock.pickVault();
-    return invoke<string | null>("pick_vault");
+  /** Ask for a folder; nothing changes until `openVault` accepts it. */
+  async pickFolder(start: string | null): Promise<string | null> {
+    if (!hasTauri) return mock.pickFolder();
+    return invoke<string | null>("pick_folder", { start });
+  },
+
+  async openVault(path: string): Promise<VaultInfo> {
+    if (!hasTauri) return mock.openVault(path);
+    return invoke<VaultInfo>("open_vault", { path });
   },
 
   async defaultVault(): Promise<string> {
@@ -41,14 +77,28 @@ export const api = {
     return invoke<TreeNode[]>("list_tree", { vault });
   },
 
-  async readNote(vault: string, path: string): Promise<string> {
+  async readNote(vault: string, path: string): Promise<NoteFile> {
     if (!hasTauri) return mock.readNote(path);
-    return invoke<string>("read_note", { vault, path });
+    return invoke<NoteFile>("read_note", { vault, path });
   },
 
-  async writeNote(vault: string, path: string, content: string): Promise<void> {
-    if (!hasTauri) return mock.writeNote(path, content);
-    return invoke<void>("write_note", { vault, path, content });
+  async writeNote(
+    vault: string,
+    path: string,
+    content: string,
+    base: string,
+  ): Promise<SaveResult> {
+    if (!hasTauri) return mock.writeNote(path, content, base);
+    return invoke<SaveResult>("write_note", { vault, path, content, base });
+  },
+
+  /** Notes other apps changed (or removed: `file` is null) since we read them. */
+  async checkNotes(
+    vault: string,
+    notes: { path: string; version: string }[],
+  ): Promise<{ path: string; file: NoteFile | null }[]> {
+    if (!hasTauri) return mock.checkNotes(notes);
+    return invoke("check_notes", { vault, notes });
   },
 
   async createNote(vault: string, dir: string, name: string): Promise<string> {
@@ -94,24 +144,19 @@ export const api = {
 
   async saveImage(vault: string, bytes: Uint8Array, ext: string): Promise<string> {
     if (!hasTauri) return mock.saveImage(bytes, ext);
-    return invoke<string>("save_image", {
-      vault,
-      bytes: Array.from(bytes),
-      ext,
-    });
+    return invokeBytes<string>("save_image", bytes, { vault, ext });
   },
 
-  async readImage(vault: string, path: string): Promise<string> {
+  async readImage(vault: string, note: string, path: string): Promise<string> {
     if (!hasTauri) return mock.readImage(path);
-    return invoke<string>("read_image", { vault, path });
+    const data = await invoke<ArrayBuffer | number[]>("read_image", { vault, note, path });
+    const blob = new Blob([new Uint8Array(data)], { type: imageMime(path) });
+    return URL.createObjectURL(blob);
   },
 
   async savePng(suggestedName: string, bytes: Uint8Array): Promise<string | null> {
     if (!hasTauri) return mock.savePng(suggestedName, bytes);
-    return invoke<string | null>("save_png", {
-      suggestedName,
-      bytes: Array.from(bytes),
-    });
+    return invokeBytes<string | null>("save_png", bytes, { name: suggestedName });
   },
 
   async reveal(vault: string, path: string): Promise<void> {
@@ -469,11 +514,24 @@ function writeLS(key: string, value: unknown) {
   }
 }
 
+const MOCK_DEFAULT = "~/Note Taker Notes";
+
+/** Extra folders for tests: `window.__mockVaults = { "/x/jobs": { "A.md": "…" } }`. */
+type MockVaults = Record<string, Record<string, string> | Error>;
+const mockVaults = () =>
+  (window as unknown as { __mockVaults?: MockVaults }).__mockVaults ?? {};
+let mockVault = MOCK_DEFAULT;
+
 function mockFiles(): Record<string, string> {
+  if (mockVault !== MOCK_DEFAULT) return mockVaults()[mockVault] as Record<string, string>;
   const files = readLS<Record<string, string> | null>(LS_FILES, null);
   if (files) return files;
   writeLS(LS_FILES, SEED);
   return { ...SEED };
+}
+
+function saveMockFiles(files: Record<string, string>) {
+  if (mockVault === MOCK_DEFAULT) writeLS(LS_FILES, files);
 }
 
 function mockFolders(): string[] {
@@ -496,7 +554,7 @@ function join(dir: string, name: string) {
 }
 
 function ensureMd(name: string) {
-  return name.endsWith(".md") ? name : `${name}.md`;
+  return isNote(name) ? name : `${name}.md`;
 }
 
 function buildTree(map: Record<string, string>, folders: string[] = []): TreeNode[] {
@@ -544,25 +602,61 @@ const mock = {
     const prev = await mock.getConfig();
     writeLS(LS_CFG, { ...prev, ...patch });
   },
-  async pickVault(): Promise<string> {
-    return "~/Note Taker Notes";
+  async pickFolder(): Promise<string | null> {
+    return (window as unknown as { __mockPick?: string }).__mockPick ?? null;
   },
   async defaultVault(): Promise<string> {
-    mockFiles();
-    return "~/Note Taker Notes";
+    return MOCK_DEFAULT;
+  },
+  async openVault(path: string): Promise<VaultInfo> {
+    const extra = mockVaults()[path];
+    if (path !== MOCK_DEFAULT && (!extra || extra instanceof Error)) {
+      throw new Error(extra ? extra.message : `“${path}” could not be found`);
+    }
+    mockVault = path;
+    const files = mockFiles();
+    const names = Object.keys(files);
+    const notes = names.filter(isNote).length;
+    const prev = await mock.getConfig();
+    const recentVaults = [path, ...prev.recentVaults.filter((v) => v !== path)];
+    writeLS(LS_CFG, { ...prev, vault: path, recentVaults });
+    return {
+      path,
+      name: path.split("/").pop()!,
+      tree: await mock.listTree(),
+      notes,
+      otherFiles: names.length - notes,
+      writable: true,
+    };
   },
   async listTree(): Promise<TreeNode[]> {
-    return buildTree(mockFiles(), mockFolders());
+    const notes = Object.entries(mockFiles()).filter(([path]) => isNote(path));
+    return buildTree(Object.fromEntries(notes), mockVault === MOCK_DEFAULT ? mockFolders() : []);
   },
-  async readNote(path: string): Promise<string> {
+  async readNote(path: string): Promise<NoteFile> {
     const files = mockFiles();
     if (!(path in files)) throw new Error(`Not found: ${path}`);
-    return files[path];
+    return { content: files[path], version: files[path] };
   },
-  async writeNote(path: string, content: string): Promise<void> {
+  async writeNote(path: string, content: string, base: string): Promise<SaveResult> {
     const files = mockFiles();
+    let conflictCopy: string | null = null;
+    if (path in files && files[path] !== base && files[path] !== content) {
+      conflictCopy = path.replace(/(\.\w+)$/, " (conflict copy)$1");
+      files[conflictCopy] = files[path];
+    }
     files[path] = content;
-    writeLS(LS_FILES, files);
+    saveMockFiles(files);
+    return { version: content, conflictCopy };
+  },
+  async checkNotes(notes: { path: string; version: string }[]) {
+    const files = mockFiles();
+    return notes
+      .filter((n) => files[n.path] !== n.version)
+      .map(({ path }) => ({
+        path,
+        file: path in files ? { content: files[path], version: files[path] } : null,
+      }));
   },
   async createNote(dir: string, name: string): Promise<string> {
     const files = mockFiles();
@@ -572,7 +666,7 @@ const mock = {
       path = join(dir, ensureMd(`${name.trim()} ${i++}`));
     }
     files[path] = "";
-    writeLS(LS_FILES, files);
+    saveMockFiles(files);
     return path;
   },
   async createFolder(dir: string, name: string): Promise<string> {
@@ -583,7 +677,7 @@ const mock = {
   },
   async renameEntry(path: string, newName: string): Promise<string> {
     const files = mockFiles();
-    const isFile = !path.endsWith("/.keep") && path.includes(".") && path.endsWith(".md");
+    const isFile = !path.endsWith("/.keep") && isNote(path);
     const parent = path.split("/").slice(0, -1).join("/");
     const newPath = join(parent, isFile ? ensureMd(newName) : newName);
     const drawings = mockDrawings();
@@ -612,7 +706,7 @@ const mock = {
         ),
       );
     }
-    writeLS(LS_FILES, files);
+    saveMockFiles(files);
     writeLS(LS_DRAW, drawings);
     return newPath;
   },
@@ -630,7 +724,7 @@ const mock = {
     setMockFolders(
       mockFolders().filter((d) => d !== path && !d.startsWith(`${path}/`)),
     );
-    writeLS(LS_FILES, files);
+    saveMockFiles(files);
     writeLS(LS_DRAW, drawings);
   },
   async search(query: string): Promise<SearchHit[]> {
@@ -638,8 +732,8 @@ const mock = {
     const files = mockFiles();
     const hits: SearchHit[] = [];
     for (const [path, content] of Object.entries(files)) {
-      if (!path.endsWith(".md")) continue;
-      const title = path.split("/").pop()!.replace(/\.md$/, "");
+      if (!isNote(path)) continue;
+      const title = titleOf(path);
       const lower = content.toLowerCase();
       let score = 0;
       if (!q) score = 1;
@@ -716,7 +810,7 @@ const mock = {
     let words = 0;
     let notes = 0;
     for (const [path, content] of Object.entries(files)) {
-      if (!path.endsWith(".md")) continue;
+      if (!isNote(path)) continue;
       notes++;
       words += content.split(/\s+/).filter(Boolean).length;
     }

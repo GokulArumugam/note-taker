@@ -1,6 +1,5 @@
 import { FolderOpen, FolderSearch, Moon, Sun, X } from "lucide-react";
 import { useNoteStore } from "../lib/store";
-import { api } from "../lib/api";
 
 export function SettingsModal() {
   const open = useNoteStore((s) => s.settingsOpen);
@@ -118,7 +117,7 @@ export function SettingsModal() {
               <div className="settings-vault-actions">
                 <button
                   className="btn small"
-                  onClick={() => void api.reveal(vault ?? "", "")}
+                  onClick={() => void useNoteStore.getState().reveal("")}
                 >
                   <FolderSearch size={12} /> Reveal
                 </button>

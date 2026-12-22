@@ -253,7 +253,7 @@ export function CommandPalette() {
         icon: FolderSearch,
         run: () => {
           close();
-          void api.reveal(vault ?? "", "");
+          void useNoteStore.getState().reveal("");
         },
       },
     ];
